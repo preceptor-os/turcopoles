@@ -31,9 +31,6 @@ https://github.com/user-attachments/assets/0d5ea4bd-7c03-4f00-9da4-a591dcf5c482
 
 Turcopoles è gratuito per [Mac](https://github.com/preceptor-os/turcopoles/releases/latest/download/Turcopoles-mac-arm64.dmg), [Windows](https://github.com/preceptor-os/turcopoles/releases/latest/download/Turcopoles-windows-x64-setup.exe) e [Linux](https://github.com/preceptor-os/turcopoles/releases/latest/download/Turcopoles-linux-x86_64-setup.AppImage).
 
-Su Mac puoi usare anche [Homebrew](https://brew.sh).
-
-```sh
 
 ## Cosa fa
 
