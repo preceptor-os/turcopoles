@@ -1,6 +1,8 @@
 # Turcopoles
 
-Versão do fork soberano em https://github.com/preceptor-os/turcopoles, em cima do Turcopoles 0.3.109 (MIT). O nome e o ícone são do Preceptor. Esta cópia não baixa atualização do GitHub da Frigade.
+> **Aviso de Fork Independente:** O **Turcopoles** é um fork independente e soberano do [**Yogurt**](https://github.com/FrigadeHQ/yogurt), criado originalmente pela [**Frigade**](https://frigade.com), ancorado na tag upstream [`v0.3.109`](https://github.com/FrigadeHQ/yogurt/releases/tag/v0.3.109) (commit `c04c56a8`, licença MIT) e mantido pela organização [**Preceptor OS**](https://github.com/preceptor-os).
+>
+> O Turcopoles utiliza a identidade visual do Preceptor OS (emblema Beaucéant e tema carmesim), **não possui afiliação nem endosso da Frigade**, e não baixa atualizações ou releases do repositório da FrigadeHQ. As releases e feeds oficiais deste fork são publicados em [`preceptor-os/turcopoles`](https://github.com/preceptor-os/turcopoles/releases). Veja [Créditos e Atribuição ao Projeto Original](#créditos-e-atribuição-ao-projeto-original) e [`SOBERANO.md`](SOBERANO.md) para detalhes.
 
 <div align="center"><a href="README.md">English</a><span> · </span><a href="README.fr.md">Français</a><span> · </span><a href="README.de.md">Deutsch</a><span> · </span><a href="README.es.md">Español</a><span> · </span><strong>Português (Brasil)</strong><span> · </span><a href="README.it.md">Italiano</a><span> · </span><a href="README.ja.md">日本語</a><span> · </span><a href="README.zh-CN.md">简体中文</a><span> · </span><a href="README.ar.md">العربية</a><span> · </span><a href="README.tr.md">Türkçe</a><span> · </span><a href="README.vi.md">Tiếng Việt</a><span> · </span><a href="README.ru.md">Русский</a><span> · </span><a href="README.uk.md">Українська</a></div>
 <br />
@@ -11,9 +13,11 @@ Versão do fork soberano em https://github.com/preceptor-os/turcopoles, em cima 
 <div align="center">Notas de reunião privadas com IA, sem bot na chamada.<br />Uma alternativa gratuita e de código aberto ao Granola, ao Otter e ao Fireflies.</div>
 <br />
 <div align="center">
-<a href="https://github.com/preceptor-os/turcopoles">Site</a>
+<a href="https://preceptor.eriktonon.com">Preceptor OS</a>
 <span> · </span>
-<a href="https://github.com/preceptor-os/turcopoles">GitHub</a>
+<a href="https://github.com/preceptor-os/turcopoles/releases">Releases</a>
+<span> · </span>
+<a href="https://github.com/FrigadeHQ/yogurt">Upstream (FrigadeHQ/yogurt)</a>
 </div>
 
 <div align="center"><sub><i>Tradução do <a href="README.md">README em inglês</a>. Em caso de divergência, a versão em inglês é a mais atual.</i></sub></div>
@@ -32,13 +36,13 @@ https://github.com/user-attachments/assets/0d5ea4bd-7c03-4f00-9da4-a591dcf5c482
 
 ## Download
 
-O Turcopoles é gratuito para [Mac](https://github.com/preceptor-os/turcopoles/releases/latest/download/Turcopoles-mac-arm64.dmg), [Windows](https://github.com/preceptor-os/turcopoles/releases/latest/download/Turcopoles-windows-x64-setup.exe) e [Linux](https://github.com/preceptor-os/turcopoles/releases/latest/download/Turcopoles-linux-x86_64-setup.AppImage).
+Os binários e releases oficiais deste fork são publicados em [GitHub Releases](https://github.com/preceptor-os/turcopoles/releases):
 
-No Mac, você também pode usar o [Homebrew](https://brew.sh).
+- [Linux (`x86_64` AppImage)](https://github.com/preceptor-os/turcopoles/releases/latest/download/Turcopoles-linux-x86_64-setup.AppImage)
+- [macOS (`arm64` DMG)](https://github.com/preceptor-os/turcopoles/releases/latest/download/Turcopoles-mac-arm64.dmg)
+- [Windows (`x64` Instalador)](https://github.com/preceptor-os/turcopoles/releases/latest/download/Turcopoles-windows-x64-setup.exe)
 
-```sh
-brew install --cask frigadehq/turcopoles/turcopoles
-```
+Você também pode compilar diretamente a partir do código-fonte seguindo [docs/building.md](docs/building.md).
 
 ## O que o Turcopoles faz
 
@@ -233,15 +237,23 @@ Os dados das reuniões ficam no seu computador, e o Turcopoles acessa a internet
 
 ## Suporte
 
-- [Ajuda](docs/README.md)
-- [Discord](https://github.com/preceptor-os/turcopoles/issues)
-- [Relatar um bug](https://github.com/preceptor-os/turcopoles/issues)
+- [Ajuda e Documentação](docs/README.md)
+- [GitHub Issues](https://github.com/preceptor-os/turcopoles/issues)
+- [Relatar um bug](https://github.com/preceptor-os/turcopoles/issues/new)
 
 ## Desenvolvimento
 
 - [Compilar e executar localmente](docs/building.md)
+- [Política do fork soberano (`SOBERANO.md`)](SOBERANO.md)
 - [Como contribuir](CONTRIBUTING.md)
+
+## Créditos e Atribuição ao Projeto Original
+
+- **Projeto original:** [**Yogurt (`FrigadeHQ/yogurt`)**](https://github.com/FrigadeHQ/yogurt), criado e desenvolvido originalmente pela [**Frigade**](https://frigade.com).
+- **Base upstream:** Ancorado na release [`v0.3.109`](https://github.com/FrigadeHQ/yogurt/releases/tag/v0.3.109) (commit `c04c56a8a9abbaf59c936634066f0123c5e3046e`).
+- **Licença e copyright:** Distribuído sob a [licença MIT](LICENSE) (`Copyright (c) 2026 Frigade`). Todos os avisos de direitos autorais, textos de licença e atribuições de terceiros originais permanecem preservados em [LICENSE](LICENSE) e [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+- **Manutenção independente:** O **Turcopoles** é mantido de forma independente pela organização [**Preceptor OS**](https://github.com/preceptor-os), sem afiliação ou endosso da Frigade.
 
 ---
 
-Feito pela [Frigade](https://frigade.com?utm_source=github&utm_medium=readme&utm_campaign=turcopoles), sob a [licença MIT](LICENSE).
+**Turcopoles** é um fork independente mantido pela organização [Preceptor OS](https://github.com/preceptor-os), baseado no [Yogurt](https://github.com/FrigadeHQ/yogurt) da [Frigade](https://frigade.com) sob a [licença MIT](LICENSE).

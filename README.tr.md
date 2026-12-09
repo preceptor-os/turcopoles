@@ -1,3 +1,5 @@
+> **Independent Fork Notice:** **Turcopoles** (`preceptor-os/turcopoles`) is an independent MIT fork of [**Yogurt (`FrigadeHQ/yogurt`)**](https://github.com/FrigadeHQ/yogurt) by [Frigade](https://frigade.com) (base tag `v0.3.109`, commit `c04c56a8`), maintained by [Preceptor OS](https://github.com/preceptor-os) without affiliation or endorsement from Frigade. See [README.md](README.md#credits--upstream-attribution) for full credits.
+
 <div align="center"><a href="README.md">English</a><span> · </span><a href="README.fr.md">Français</a><span> · </span><a href="README.de.md">Deutsch</a><span> · </span><a href="README.es.md">Español</a><span> · </span><a href="README.pt-BR.md">Português (Brasil)</a><span> · </span><a href="README.it.md">Italiano</a><span> · </span><a href="README.ja.md">日本語</a><span> · </span><a href="README.zh-CN.md">简体中文</a><span> · </span><a href="README.ar.md">العربية</a><span> · </span><strong>Türkçe</strong><span> · </span><a href="README.vi.md">Tiếng Việt</a><span> · </span><a href="README.ru.md">Русский</a><span> · </span><a href="README.uk.md">Українська</a></div>
 <br />
 
@@ -33,8 +35,6 @@ Turcopoles’u [Mac](https://github.com/preceptor-os/turcopoles/releases/latest/
 Mac’te kurulum için [Homebrew](https://brew.sh) da kullanabilirsiniz.
 
 ```sh
-brew install --cask frigadehq/turcopoles/turcopoles
-```
 
 ## Özellikler
 
@@ -240,4 +240,4 @@ Toplantı verileri bilgisayarınızda kalır. Turcopoles, modelleri indirmek ve 
 
 ---
 
-[Frigade](https://frigade.com?utm_source=github&utm_medium=readme&utm_campaign=turcopoles) tarafından geliştirildi. [MIT lisansı](LICENSE).
+[Frigade](https://github.com/FrigadeHQ/yogurt) tarafından geliştirildi. [MIT lisansı](LICENSE).
