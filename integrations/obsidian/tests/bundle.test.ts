@@ -1,4 +1,4 @@
-// The built main.js, loaded the way Obsidian loads it, against a small stand-in for Obsidian's API and the fake Yogurt.
+// The built main.js, loaded the way Obsidian loads it, against a small stand-in for Obsidian's API and the fake Turcopoles.
 import assert from "node:assert/strict";
 import { test, after } from "node:test";
 import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -8,10 +8,10 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 process.env.TZ = "UTC";
-const dir = mkdtempSync(join(tmpdir(), "yogurt-obsidian-bundle-"));
+const dir = mkdtempSync(join(tmpdir(), "turcopoles-obsidian-bundle-"));
 after(() => rmSync(dir, { recursive: true, force: true }));
 
-// Made-up meetings; the plugin finds the fake through YOGURT_MCP_HELPER, the way it finds the installed app's helper.
+// Made-up meetings; the plugin finds the fake through TURCOPOLES_MCP_HELPER, the way it finds the installed app's helper.
 const meetings = join(dir, "meetings.json");
 writeFileSync(
   meetings,
@@ -27,13 +27,13 @@ writeFileSync(
     },
   ]),
 );
-const helper = join(dir, "yogurt-mcp");
+const helper = join(dir, "turcopoles-mcp");
 writeFileSync(
   helper,
-  `#!/bin/sh\nFAKE_MEETINGS='${meetings}' exec '${process.execPath}' '${fileURLToPath(new URL("fake-yogurt.mjs", import.meta.url))}'\n`,
+  `#!/bin/sh\nFAKE_MEETINGS='${meetings}' exec '${process.execPath}' '${fileURLToPath(new URL("fake-turcopoles.mjs", import.meta.url))}'\n`,
 );
 chmodSync(helper, 0o755);
-process.env.YOGURT_MCP_HELPER = helper;
+process.env.TURCOPOLES_MCP_HELPER = helper;
 
 const notices: string[] = [];
 const files = new Map<string, string>();
@@ -82,8 +82,8 @@ const app = {
   metadataCache: {
     getFileCache: (f: { path: string }) => {
       if (unindexed.has(f.path)) return null;
-      const id = /^yogurt-id: (.+)$/m.exec(files.get(f.path) ?? "")?.[1];
-      return { frontmatter: id ? { "yogurt-id": id } : undefined };
+      const id = /^turcopoles-id: (.+)$/m.exec(files.get(f.path) ?? "")?.[1];
+      return { frontmatter: id ? { "turcopoles-id": id } : undefined };
     },
   },
   vault: {
@@ -113,26 +113,26 @@ const command = (id: string) => plugin.commands.find((c: { id: string }) => c.id
 
 test("it offers the two commands and starts with the agreed settings", () => {
   assert.deepEqual(plugin.commands.map((c: { id: string }) => c.id), ["import", "insert"]);
-  assert.deepEqual(plugin.settings, { folder: "Yogurt", includeTranscript: false, syncOnStartup: false, insert: "summary" });
+  assert.deepEqual(plugin.settings, { folder: "Turcopoles", includeTranscript: false, syncOnStartup: false, insert: "summary" });
   assert.equal(files.size, 0, "nothing is imported on start unless asked");
 });
 
-test("Import meetings from Yogurt writes a note and says what it did", async () => {
+test("Import meetings from Turcopoles writes a note and says what it did", async () => {
   await plugin.import();
-  assert.deepEqual([...files.keys()], ["Yogurt/Garden planning 2026-11-03.md"]);
-  assert.match(files.get("Yogurt/Garden planning 2026-11-03.md")!, /^---\nyogurt-id: m-1\n/);
-  assert.equal(notices.at(-1), "Yogurt meetings: 1 new, 0 updated.");
+  assert.deepEqual([...files.keys()], ["Turcopoles/Garden planning 2026-11-03.md"]);
+  assert.match(files.get("Turcopoles/Garden planning 2026-11-03.md")!, /^---\nturcopoles-id: m-1\n/);
+  assert.equal(notices.at(-1), "Turcopoles meetings: 1 new, 0 updated.");
   await plugin.import();
-  assert.equal(notices.at(-1), "Your Yogurt meetings are up to date.");
+  assert.equal(notices.at(-1), "Your Turcopoles meetings are up to date.");
   // Obsidian opening the vault with its index not built yet
   for (const path of files.keys()) unindexed.add(path);
   await plugin.import();
-  assert.equal(notices.at(-1), "Your Yogurt meetings are up to date.");
+  assert.equal(notices.at(-1), "Your Turcopoles meetings are up to date.");
   assert.equal(files.size, 1);
   unindexed.clear();
 });
 
-test("Insert a Yogurt meeting: the summary, or a link once imported if that's the choice", async () => {
+test("Insert a Turcopoles meeting: the summary, or a link once imported if that's the choice", async () => {
   const inserted: string[] = [];
   const editor = { replaceSelection: (t: string) => inserted.push(t) };
   const pick = async () => {
@@ -145,11 +145,11 @@ test("Insert a Yogurt meeting: the summary, or a link once imported if that's th
   await pick();
   plugin.settings.insert = "link";
   await pick();
-  assert.deepEqual(inserted, ["Plant herbs by the path.\n", "[[Yogurt/Garden planning 2026-11-03]]"]);
+  assert.deepEqual(inserted, ["Plant herbs by the path.\n", "[[Turcopoles/Garden planning 2026-11-03]]"]);
 });
 
-test("without Yogurt it says to install it", async () => {
-  process.env.YOGURT_MCP_HELPER = join(dir, "nothing-here");
+test("without Turcopoles it says to install it", async () => {
+  process.env.TURCOPOLES_MCP_HELPER = join(dir, "nothing-here");
   await plugin.import();
-  assert.match(notices.at(-1)!, /^Yogurt isn't installed on this computer/);
+  assert.match(notices.at(-1)!, /^Turcopoles isn't installed on this computer/);
 });

@@ -4,3 +4,6 @@ export const WORD = 'M0.0 40.0H28.38V91.0Q28.38 114.92 47.0 114.92Q66.76 114.92 
 
 /** Fits Glug to the same 100-unit canvas as the app icon and recording controls. */
 export const MARK_FIT = 'translate(-7.91745179063361 9.81221083550003) scale(0.248412534435262)'
+
+/** Beaucéant, the Templar banner: sable over argent, with the cross of the order. */
+export const CROSS = 'M21.08 10.16 L42.92 10.16 L36.68 27.32 L53.84 21.08 L53.84 42.92 L36.68 36.68 L42.92 53.84 L21.08 53.84 L27.32 36.68 L10.16 42.92 L10.16 21.08 L27.32 27.32 Z'

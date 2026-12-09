@@ -1,18 +1,28 @@
 // a default import, so plain Node (local recording checks) can load this file too
 import electron from 'electron'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync, renameSync } from 'node:fs'
 import { isAbsolute, join } from 'node:path'
 
-/** One profile folder however Yogurt is started (dev, packaged): ~/Library/Application Support/Yogurt. YOGURT_USER_DATA uses a separate one (tests) */
-export const userDataDir = (): string => process.env.YOGURT_USER_DATA ?? join(electron.app.getPath('appData'), 'Yogurt')
+/** One profile folder however Turcopoles is started (dev, packaged): ~/Library/Application Support/Turcopoles. TURCOPOLES_USER_DATA uses a separate one (tests) */
+
+/** A profile written before the old identifier was removed. Moves the database once, including its WAL. */
+export function adoptLegacyProfile(dir: string): void {
+  const next = join(dir, 'turcopoles.db')
+  const prev = join(dir, 'yogurt.db')
+  if (existsSync(next) || !existsSync(prev)) return
+  renameSync(prev, next)
+  for (const suffix of ['-shm', '-wal']) if (existsSync(prev + suffix)) renameSync(prev + suffix, next + suffix)
+}
+
+export const userDataDir = (): string => process.env.TURCOPOLES_USER_DATA ?? process.env.YOGURT_USER_DATA ?? join(electron.app.getPath('appData'), 'Turcopoles')
 
 /**
- * Where the downloaded models live (5 to 12 GB): YOGURT_MODELS_DIR, else the folder the Windows installer asked for
+ * Where the downloaded models live (5 to 12 GB): TURCOPOLES_MODELS_DIR, else the folder the Windows installer asked for
  * (build/installer.nsh writes it to models-dir.txt, UTF-16 with a byte-order mark), else <profile>/models.
  * Settings, meetings and logs stay in the profile either way.
  */
 export const modelsFolder = (): string => {
-  const env = process.env.YOGURT_MODELS_DIR
+  const env = process.env.TURCOPOLES_MODELS_DIR ?? process.env.YOGURT_MODELS_DIR
   if (env && isAbsolute(env)) return env
   try {
     const raw = readFileSync(join(userDataDir(), 'models-dir.txt'))
@@ -24,4 +34,4 @@ export const modelsFolder = (): string => {
 }
 
 /** Test mode: stand-ins for everything that needs a model, the microphone or a calendar */
-export const isFake = (): boolean => process.env.YOGURT_FAKE === '1'
+export const isFake = (): boolean => process.env.TURCOPOLES_FAKE === '1'

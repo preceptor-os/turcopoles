@@ -1,0 +1,15 @@
+# Esteira do fork soberano. Não baixa release nem código do GitHub.
+stages:
+  - verify
+
+pin-auditado:
+  stage: verify
+  image:
+    name: alpine:3.20
+    pull_policy: [if-not-present, always]
+  script:
+    - test -f LICENSE
+    - grep -q "MIT License" LICENSE
+    - grep -q "c04c56a8a9abbaf59c936634066f0123c5e3046e" SOBERANO.md
+    - grep -q "4d6690c7df7853eec4928423d4e7d92f9a55d44079ee63905aaf5ca6698dfcfa" SOBERANO.md
+    - echo "pin v0.3.109 intacto"

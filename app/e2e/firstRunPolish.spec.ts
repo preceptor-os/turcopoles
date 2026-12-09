@@ -4,11 +4,11 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { MARK_FIT } from '../src/shared/logo'
 
-const before = process.env.YOGURT_UI_REVIEW === 'before'
+const before = process.env.TURCOPOLES_UI_REVIEW === 'before'
 const main = join(import.meta.dirname, '../out/main/index.js')
 
 test('download progress keeps its geometry as percentages and phases change', async ({}, info) => {
-  const app = await electron.launch({ args: [main], env: { ...process.env, YOGURT_FAKE: '1', YOGURT_USER_DATA: mkdtempSync(join(tmpdir(), 'yogurt-download-layout-')), YOGURT_FAKE_STEP_MS: '60000' } })
+  const app = await electron.launch({ args: [main], env: { ...process.env, TURCOPOLES_FAKE: '1', TURCOPOLES_USER_DATA: mkdtempSync(join(tmpdir(), 'turcopoles-download-layout-')), TURCOPOLES_FAKE_STEP_MS: '60000' } })
   try {
     const page = await app.firstWindow()
     await expect(page.getByTestId('setup-ready')).toBeVisible()
@@ -22,8 +22,8 @@ test('download progress keeps its geometry as percentages and phases change', as
       await page.emulateMedia({ colorScheme })
       if (!before) {
         const accent = colorScheme === 'dark' ? 'rgb(183, 128, 255)' : 'rgb(111, 0, 255)'
-        await expect(page.getByTestId('wordmark').locator('path').first()).toHaveCSS('fill', accent)
-        await expect(page.getByTestId('wordmark').locator('path').last()).toHaveCSS('fill', colorScheme === 'dark' ? 'rgb(242, 242, 243)' : 'rgb(28, 28, 30)')
+        await expect(page.getByTestId('wordmark').locator('path').first()).toHaveCSS('fill', 'rgb(19, 22, 29)')
+        await expect(page.getByTestId('wordmark').locator('path').last()).toHaveCSS('fill', 'rgb(200, 29, 42)')
         await expect(page.locator('.crisp-mark path')).toHaveAttribute('transform', MARK_FIT)
         await expect(page.getByTestId('download-blob').locator('.icon-art stop[offset=".45"]').first()).toHaveCSS('stop-color', accent)
       }
@@ -42,7 +42,7 @@ test('download progress keeps its geometry as percentages and phases change', as
 })
 
 test('first-run notification stands alone and help stays in a bounded disclosure', async ({}, info) => {
-  const app = await electron.launch({ args: [main], env: { ...process.env, YOGURT_FAKE: '1', YOGURT_FAKE_PERMISSIONS: 'unknown', YOGURT_FAKE_CALENDAR: 'notDetermined', YOGURT_USER_DATA: mkdtempSync(join(tmpdir(), 'yogurt-first-run-polish-')) } })
+  const app = await electron.launch({ args: [main], env: { ...process.env, TURCOPOLES_FAKE: '1', TURCOPOLES_FAKE_PERMISSIONS: 'unknown', TURCOPOLES_FAKE_CALENDAR: 'notDetermined', TURCOPOLES_USER_DATA: mkdtempSync(join(tmpdir(), 'turcopoles-first-run-polish-')) } })
   try {
     const page = await app.firstWindow()
     await page.emulateMedia({ reducedMotion: 'reduce' })
@@ -95,7 +95,7 @@ test('first-run notification stands alone and help stays in a bounded disclosure
 
 test('the notification title stays inside its column at 720px in Finnish', async ({}, info) => {
   test.skip(before, 'The compact notification is only in the current build.')
-  const app = await electron.launch({ args: [main], env: { ...process.env, YOGURT_FAKE: '1', YOGURT_FAKE_PERMISSIONS: 'unknown', YOGURT_FAKE_CALENDAR: 'notDetermined', YOGURT_SYSTEM_LANGUAGES: 'fi', YOGURT_USER_DATA: mkdtempSync(join(tmpdir(), 'yogurt-notice-finnish-')) } })
+  const app = await electron.launch({ args: [main], env: { ...process.env, TURCOPOLES_FAKE: '1', TURCOPOLES_FAKE_PERMISSIONS: 'unknown', TURCOPOLES_FAKE_CALENDAR: 'notDetermined', TURCOPOLES_SYSTEM_LANGUAGES: 'fi', TURCOPOLES_USER_DATA: mkdtempSync(join(tmpdir(), 'turcopoles-notice-finnish-')) } })
   try {
     const page = await app.firstWindow()
     await page.emulateMedia({ reducedMotion: 'reduce' })
@@ -124,14 +124,14 @@ test('the notification title stays inside its column at 720px in Finnish', async
 
 test('hiding the checklist ignores repeat clicks and permission reads from before Hide or Undo', async () => {
   test.skip(before, 'Checklist Undo is only in the current build.')
-  const dir = mkdtempSync(join(tmpdir(), 'yogurt-checklist-race-'))
+  const dir = mkdtempSync(join(tmpdir(), 'turcopoles-checklist-race-'))
   writeFileSync(join(dir, 'settings.json'), JSON.stringify({ welcomed: true }))
-  const app = await electron.launch({ args: [main], env: { ...process.env, YOGURT_FAKE: '1', YOGURT_FAKE_PERMISSIONS: 'unknown', YOGURT_FAKE_CALENDAR: 'notDetermined', YOGURT_USER_DATA: dir } })
+  const app = await electron.launch({ args: [main], env: { ...process.env, TURCOPOLES_FAKE: '1', TURCOPOLES_FAKE_PERMISSIONS: 'unknown', TURCOPOLES_FAKE_CALENDAR: 'notDetermined', TURCOPOLES_USER_DATA: dir } })
   try {
     const page = await app.firstWindow()
     await expect(page.getByTestId('home')).toBeVisible()
-    const missing = await page.evaluate(() => window.yogurt.onboarding.nudge())
-    const status = await page.evaluate(() => window.yogurt.permissions.status())
+    const missing = await page.evaluate(() => window.turcopoles.onboarding.nudge())
+    const status = await page.evaluate(() => window.turcopoles.permissions.status())
     await page.getByTestId('finish-setup-open').click()
     await expect(page.getByTestId('finish-setup')).toBeVisible()
     // Hold only these IPC responses, without slowing or replacing the app's renderer.
@@ -179,7 +179,7 @@ test('hiding the checklist ignores repeat clicks and permission reads from befor
 
 test('permission help starts collapsed and uses the same secondary action in onboarding and Settings', async ({}, info) => {
   test.skip(before, 'The revised help is only in the current build.')
-  const app = await electron.launch({ args: [main], env: { ...process.env, YOGURT_FAKE: '1', YOGURT_FAKE_PERMISSIONS: 'granted', YOGURT_FAKE_CALENDAR: 'granted', YOGURT_FAKE_NOTIFICATIONS: 'granted', YOGURT_FAKE_AX: 'denied', YOGURT_USER_DATA: mkdtempSync(join(tmpdir(), 'yogurt-help-review-')) } })
+  const app = await electron.launch({ args: [main], env: { ...process.env, TURCOPOLES_FAKE: '1', TURCOPOLES_FAKE_PERMISSIONS: 'granted', TURCOPOLES_FAKE_CALENDAR: 'granted', TURCOPOLES_FAKE_NOTIFICATIONS: 'granted', TURCOPOLES_FAKE_AX: 'denied', TURCOPOLES_USER_DATA: mkdtempSync(join(tmpdir(), 'turcopoles-help-review-')) } })
   try {
     const page = await app.firstWindow()
     await page.emulateMedia({ reducedMotion: 'reduce' })

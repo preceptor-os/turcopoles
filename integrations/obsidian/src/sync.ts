@@ -1,9 +1,9 @@
-// Import: one note per Yogurt meeting, found again by its yogurt-id wherever the person moved or renamed it.
-import { freePath, noteBody, noteContent, noteName, ownProperties, yogurtIdOf, type Meeting } from "./notes.ts";
-import type { Yogurt } from "./yogurt.ts";
+// Import: one note per Turcopoles meeting, found again by its turcopoles-id wherever the person moved or renamed it.
+import { freePath, noteBody, noteContent, noteName, ownProperties, turcopolesIdOf, type Meeting } from "./notes.ts";
+import type { Turcopoles } from "./turcopoles.ts";
 
 /**
- * What import needs from the vault: every note with the yogurt-id in its properties, and reading and writing files.
+ * What import needs from the vault: every note with the turcopoles-id in its properties, and reading and writing files.
  * unread: Obsidian hasn't indexed the note yet (its first start in a vault, or a rebuilt cache), so its id isn't known.
  */
 export type Vault = {
@@ -16,33 +16,33 @@ export type Vault = {
 const PAGE = 100;
 
 /** Every meeting, newest first, a page at a time. */
-async function allMeetings(yogurt: Pick<Yogurt, "call">): Promise<Meeting[]> {
+async function allMeetings(turcopoles: Pick<Turcopoles, "call">): Promise<Meeting[]> {
   const all: Meeting[] = [];
   for (;;) {
     const before = all.at(-1)?.start;
-    const page = JSON.parse(await yogurt.call("list_meetings", { limit: PAGE, ...(before ? { before } : {}) })) as Meeting[];
+    const page = JSON.parse(await turcopoles.call("list_meetings", { limit: PAGE, ...(before ? { before } : {}) })) as Meeting[];
     all.push(...page);
     if (page.length < PAGE) return all;
   }
 }
 
 export async function importMeetings(
-  yogurt: Pick<Yogurt, "call">,
+  turcopoles: Pick<Turcopoles, "call">,
   vault: Vault,
   settings: { folder: string; includeTranscript: boolean },
 ): Promise<{ created: number; updated: number }> {
-  const meetings = await allMeetings(yogurt);
+  const meetings = await allMeetings(turcopoles);
   const notes = vault.notes();
   const byId = new Map<string, string>();
   for (const n of notes) {
-    const id = n.unread ? yogurtIdOf(await vault.read(n.path)) : n.id;
+    const id = n.unread ? turcopolesIdOf(await vault.read(n.path)) : n.id;
     if (id) byId.set(id, n.path);
   }
   const taken = new Set(notes.map((n) => n.path.toLowerCase()));
   let created = 0;
   let updated = 0;
   for (const m of meetings) {
-    const body = noteBody(await yogurt.call("export_meeting", { id: m.id }), settings.includeTranscript);
+    const body = noteBody(await turcopoles.call("export_meeting", { id: m.id }), settings.includeTranscript);
     const path = byId.get(m.id);
     if (path) {
       const before = await vault.read(path);

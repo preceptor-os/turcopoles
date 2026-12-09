@@ -3,12 +3,12 @@
 const { basename, join } = require('node:path')
 
 const HELPERS = {
-  'yogurt-audio': 'entitlements.audio.plist',
-  'yogurt-notifications.node': 'entitlements.none.plist',
-  'yogurt-mac': 'entitlements.mac-helper.plist',
+  'turcopoles-audio': 'entitlements.audio.plist',
+  'turcopoles-notifications.node': 'entitlements.none.plist',
+  'turcopoles-mac': 'entitlements.mac-helper.plist',
   'whisper-server': 'entitlements.none.plist',
   'parakeet-server': 'entitlements.none.plist',
-  'yogurt-mcp': 'entitlements.none.plist',
+  'turcopoles-mcp': 'entitlements.none.plist',
 }
 
 /** The entitlements file for a helper; null for everything else (Electron's own files) */
@@ -41,7 +41,7 @@ async function sign(opts) {
     ...opts,
     optionsForFile: (file) => {
       const base = { ...(forFile ? forFile(file) : {}),
-        ...(process.env.YOGURT_SIGN_ID === 'Yogurt Local' && process.env.YOGURT_NOTARIZE === '0' ? { timestamp: 'none' } : {}),
+        ...(process.env.TURCOPOLES_SIGN_ID === 'Turcopoles Local' && process.env.TURCOPOLES_NOTARIZE === '0' ? { timestamp: 'none' } : {}),
       }
       const own = helperEntitlements(file, buildDir)
       return own ? { ...base, entitlements: own } : base

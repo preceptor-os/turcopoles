@@ -1,27 +1,27 @@
 {
-  "name": "yogurt-mcp",
+  "name": "turcopoles-mcp",
   "version": "0.1.0",
-  "description": "Starts the MCP server of Yogurt, the free local meeting notes app, so AI apps can read your meetings.",
+  "description": "Starts the MCP server of Turcopoles, the free local meeting notes app, so AI apps can read your meetings.",
   "mcpName": "io.github.FrigadeHQ/yogurt",
   "license": "MIT",
   "author": "Frigade",
-  "homepage": "https://yogurt.so",
+  "homepage": "https://github.com/preceptor-os/turcopoles",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/FrigadeHQ/yogurt.git",
+    "url": "git+https://github.com/preceptor-os/turcopoles.git",
     "directory": "integrations/mcp"
   },
-  "bugs": "https://github.com/FrigadeHQ/yogurt/issues",
+  "bugs": "https://github.com/preceptor-os/turcopoles/issues",
   "keywords": [
     "mcp",
     "model-context-protocol",
     "meeting-notes",
     "transcripts",
-    "yogurt"
+    "turcopoles"
   ],
   "type": "module",
   "bin": {
-    "yogurt-mcp": "bin/yogurt-mcp.mjs"
+    "turcopoles-mcp": "bin/turcopoles-mcp.mjs"
   },
   "files": [
     "bin",

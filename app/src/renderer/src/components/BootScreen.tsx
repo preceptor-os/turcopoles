@@ -1,19 +1,19 @@
 import { useEffect, useId, useState } from 'react'
-import { MARK, MARK_FIT } from '../../../shared/logo'
 import { BOOT } from '../../../shared/onboarding'
+import { TemplarMark } from './Logo'
 
 /**
- * While Yogurt starts: the mark with a soft light passing over it. It fades in only after BOOT.showAfterMs from the
+ * While Turcopoles starts: the banner with a soft light passing over it. It fades in only after BOOT.showAfterMs from the
  * page's start (not from this mount), so a quick start never flashes it; App keeps it up for BOOT.minShownMs once seen.
  */
 export function BootScreen() {
   const id = useId().replace(/:/g, '')
   const delay = Math.max(0, BOOT.showAfterMs - performance.now())
   return (
-    <div data-testid="boot-screen" className="boot-screen" style={{ animationDelay: `${delay}ms` }} role="status" aria-label="Yogurt">
-      <svg width={52} height={52} viewBox="0 0 100 100" aria-hidden="true" className="boot-mark">
+    <div data-testid="boot-screen" className="boot-screen" style={{ animationDelay: `${delay}ms` }} role="status" aria-label="Turcopoles">
+      <svg width={52} height={52} viewBox="0 0 64 64" aria-hidden="true" className="boot-mark">
         <defs>
-          <clipPath id={`${id}-mark`}><path d={MARK} transform={MARK_FIT} clipRule="evenodd" /></clipPath>
+          <clipPath id={`${id}-mark`}><rect width="64" height="64" /></clipPath>
           <linearGradient id={`${id}-band`} x1="0" x2="1" y1="0" y2="0">
             <stop offset="0" stopColor="#fff" stopOpacity="0" />
             <stop offset=".5" stopColor="#fff" stopOpacity=".55" />
@@ -21,8 +21,8 @@ export function BootScreen() {
           </linearGradient>
         </defs>
         <g clipPath={`url(#${id}-mark)`}>
-          <rect width="100" height="100" fill="currentColor" />
-          <rect className="boot-band" x="-70" y="-10" width="60" height="120" fill={`url(#${id}-band)`} />
+          <TemplarMark size={64} />
+          <rect className="boot-band" x="-40" y="-8" width="36" height="80" fill={`url(#${id}-band)`} />
         </g>
       </svg>
     </div>
@@ -38,9 +38,7 @@ export function MacLaunch({ active }: { active: boolean }) {
     return () => clearTimeout(timer)
   }, [active, showMark])
   return <div className="mac-launch" data-active={active || undefined} aria-hidden={!active || undefined}
-    data-testid={active ? 'boot-screen' : undefined} role="status" aria-label="Yogurt">
-    {showMark && <svg width={52} height={52} viewBox="0 0 100 100" aria-hidden="true" className="mac-launch-mark text-neutral-400 dark:text-white">
-      <path d={MARK} fill="currentColor" transform={MARK_FIT} fillRule="evenodd" />
-    </svg>}
+    data-testid={active ? 'boot-screen' : undefined} role="status" aria-label="Turcopoles">
+    {showMark && <TemplarMark size={52} className="mac-launch-mark" />}
   </div>
 }

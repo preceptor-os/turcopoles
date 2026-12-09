@@ -49,7 +49,7 @@ it('keeps typed and explicit person searches and validates untrusted filters', a
 
 it('preserves the fake slow-query switch for CI races and propagates read failures', async () => {
   vi.useFakeTimers()
-  vi.stubEnv('YOGURT_FAKE', '1'); vi.stubEnv('YOGURT_FAKE_SEARCH_SLOW', '1')
+  vi.stubEnv('TURCOPOLES_FAKE', '1'); vi.stubEnv('TURCOPOLES_FAKE_SEARCH_SLOW', '1')
   const settled = vi.fn()
   const request = (call('search:query', '') as Promise<unknown>).then(settled)
   await vi.advanceTimersByTimeAsync(999)

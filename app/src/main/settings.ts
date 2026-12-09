@@ -24,7 +24,7 @@ export type Settings = { theme?: 'light' | 'dark'; language?: string; /** what t
   introSeen?: boolean
   /** The optional bigger notes model stays off until explicitly downloaded again. */
   notesUpgradeSkipped?: boolean
-  /** no screen sets this: "whisper" turns Parakeet off and transcribes as before it existed (also YOGURT_ASR=whisper) */
+  /** no screen sets this: "whisper" turns Parakeet off and transcribes as before it existed (also TURCOPOLES_ASR=whisper) */
   asr?: string
   /** a meeting was in a language Parakeet doesn't cover: the bigger whisper for this computer is kept (and fetched where it is missing) */
   asrWhisperWanted?: boolean
@@ -75,7 +75,7 @@ export type Settings = { theme?: 'light' | 'dark'; language?: string; /** what t
   recordingsOffAt?: number
   /** the mic to record with (its Core Audio UID); Auto, the Mac's own input, when left out or not plugged in */
   mic?: string
-  /** Calendars excluded from Yogurt's agenda and meeting detection. Others stay visible. */
+  /** Calendars excluded from Turcopoles's agenda and meeting detection. Others stay visible. */
   hiddenCalendarIds?: string[]
   /** Hide events without a call link; off unless enabled. */
   hideEventsWithoutCallLink?: boolean
@@ -99,7 +99,7 @@ export type Settings = { theme?: 'light' | 'dark'; language?: string; /** what t
 
 /** A missing welcome flag is not a fresh install; a profile with either settings or notes is already in use. */
 export function beginReminderOnboarding(file: string): void {
-  if (!existsSync(file) && !existsSync(join(dirname(file), 'yogurt.db'))) updateSettings(file, { reminderOnboarding: 'pending' })
+  if (!existsSync(file) && !existsSync(join(dirname(file), 'turcopoles.db')) && !existsSync(join(dirname(file), 'yogurt.db'))) updateSettings(file, { reminderOnboarding: 'pending' })
 }
 
 /** "English only" unless Multi-language or another language was picked */
@@ -152,5 +152,5 @@ export function updateSettings(path: string, patch: Partial<Settings>): Settings
   return next
 }
 
-/** The language picked in Settings; the computer's when none (or one Yogurt no longer has) */
+/** The language picked in Settings; the computer's when none (or one Turcopoles no longer has) */
 export const localeOf = (s: Settings, system: string): string => (isLocale(s.language) ? s.language : system)

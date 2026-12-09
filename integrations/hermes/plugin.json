@@ -1,20 +1,20 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
-  "name": "yogurt",
+  "name": "turcopoles",
   "version": "0.1.0",
-  "description": "Search and read the meeting notes and transcripts in Yogurt, the free meeting notes app that runs on your own computer.",
+  "description": "Search and read the meeting notes and transcripts in Turcopoles, the free meeting notes app that runs on your own computer.",
   "author": {
     "name": "Frigade",
-    "url": "https://yogurt.so"
+    "url": "https://github.com/preceptor-os/turcopoles"
   },
-  "homepage": "https://yogurt.so",
-  "repository": "https://github.com/FrigadeHQ/yogurt",
+  "homepage": "https://github.com/preceptor-os/turcopoles",
+  "repository": "https://github.com/preceptor-os/turcopoles",
   "license": "MIT",
-  "keywords": ["yogurt", "meeting-notes", "transcripts", "local", "mcp"],
+  "keywords": ["turcopoles", "meeting-notes", "transcripts", "local", "mcp"],
   "extensions": {
     "com.nousresearch.hermes": {
       "servers": {
-        "yogurt": { "trust": "untrusted" }
+        "turcopoles": { "trust": "untrusted" }
       }
     }
   }

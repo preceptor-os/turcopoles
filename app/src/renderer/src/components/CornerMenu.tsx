@@ -4,15 +4,15 @@ import { Menu } from '@base-ui/react/menu'
 import { Tooltip } from '@base-ui/react/tooltip'
 import { Logo as CornerMark } from './Logo'
 import { ActionTooltipPopup } from './ActionTooltipPopup'
-import { Keyboard, Megaphone, MessageCircle, RotateCw, SidebarSettings as Settings, Trash2 } from './Icons'
+import { Code, Flag, Keyboard, Megaphone, MessageCircle, RotateCw, SidebarSettings as Settings, Trash2 } from './Icons'
 import type { UpdateStatus } from '../../../shared/types'
 import { dirOf, language, t } from '../../../shared/i18n'
 import { keys } from '../keys'
 import { cornerLinks, cornerRows, knownRelease, newerRelease, restartState } from './cornerMenuModel'
 
-const seenKey = 'yogurt.corner-menu.opened-release'
+const seenKey = 'turcopoles.corner-menu.opened-release'
 // Older builds saved the ready version here when the menu was opened.
-const downloadedKey = 'yogurt.corner-menu.noticed-update'
+const downloadedKey = 'turcopoles.corner-menu.noticed-update'
 function readVersion(key: string) {
   try { return localStorage.getItem(key) } catch { return null }
 }
@@ -52,8 +52,8 @@ export function CornerMenu({ visible, section, recording, go, shortcuts }: { vis
       setUpdate({ status: next, downloaded: waiting })
       if (next.state !== 'ready') setFailed(false)
     }
-    const off = window.yogurt.updates.onStatus(update)
-    void window.yogurt.updates.status().then(next => { if (!updated) update(next) }).catch(() => {})
+    const off = window.turcopoles.updates.onStatus(update)
+    void window.turcopoles.updates.status().then(next => { if (!updated) update(next) }).catch(() => {})
     const sync = (event: StorageEvent) => {
       if (event.key === seenKey || event.key === null) setSeen(readVersion(seenKey))
     }
@@ -64,7 +64,7 @@ export function CornerMenu({ visible, section, recording, go, shortcuts }: { vis
   const release = knownRelease(status)
   const unread = newerRelease(release, seen)
   const rememberRelease = async () => {
-    const opened = release ?? knownRelease(await window.yogurt.updates.status().catch(() => undefined))
+    const opened = release ?? knownRelease(await window.turcopoles.updates.status().catch(() => undefined))
     if (!opened || !newerRelease(opened, seen) || !newerRelease(opened, readVersion(seenKey))) return
     setSeen(opened)
     saveVersion(seenKey, opened)
@@ -76,7 +76,7 @@ export function CornerMenu({ visible, section, recording, go, shortcuts }: { vis
     if (restart !== 'ready' || restarting.current) return
     restarting.current = true; setPending(true); setFailed(false)
     try {
-      if (await window.yogurt.updates.restart()) setOpen(false)
+      if (await window.turcopoles.updates.restart()) setOpen(false)
       else setFailed(true)
     } catch { setFailed(true) }
     finally { restarting.current = false; setPending(false) }
@@ -92,10 +92,10 @@ export function CornerMenu({ visible, section, recording, go, shortcuts }: { vis
     else if (next !== 'settings' || section !== '/settings') go('/' + next)
   }
   const labels = {
-    news: t("What's new"), github: t('Star us on GitHub'), discord: t('Join Discord'),
+    news: t("What's new"), github: t('Open the project'), discord: t('Issues'),
     shortcuts: t('Keyboard shortcuts'), feedback: t('Send feedback'), settings: t('Settings'), trash: t('Trash'),
   }
-  const glyphs = { news: Megaphone, shortcuts: Keyboard, feedback: MessageCircle, settings: Settings, trash: Trash2 }
+  const glyphs = { news: Megaphone, github: Code, discord: Flag, shortcuts: Keyboard, feedback: MessageCircle, settings: Settings, trash: Trash2 }
   const shortcutKeys = { shortcuts: '⌘/', settings: '⌘,', trash: '⌘3' }
   const rowDot = <span className="corner-row-dot" aria-hidden="true" />
   return <DirectionProvider direction={dirOf(language())}>
@@ -116,14 +116,14 @@ export function CornerMenu({ visible, section, recording, go, shortcuts }: { vis
         </Tooltip.Root>
         <Menu.Portal>
           <Menu.Positioner side="top" align="start" sideOffset={8} collisionPadding={8} positionMethod="fixed" className="corner-position">
-            <Menu.Popup aria-label={t('Yogurt menu')} data-testid="corner-menu" data-motion="instant" className="menu-entry corner-menu"
+            <Menu.Popup aria-label={t('Turcopoles menu')} data-testid="corner-menu" data-motion="instant" className="menu-entry corner-menu"
               data-suppress-hover={entering || undefined} onPointerMove={event => {
                 if (entering && (event.movementX || event.movementY)) setEntering(false)
               }}
               finalFocus={destination.current ? false : undefined}>
               {cornerRows.map(id => {
-                const Icon = id === 'github' || id === 'discord' ? null : glyphs[id]
-                const icon = Icon ? <Icon size={15} aria-hidden="true" /> : <span className={'corner-mark ' + id} aria-hidden="true" />
+                const Icon = glyphs[id]
+                const icon = <Icon size={15} aria-hidden="true" />
                 if (id === 'settings' || id === 'trash' || id === 'shortcuts') {
                   return <Menu.Item key={id} label={labels[id]} data-testid={id === 'settings' ? 'settings-open' : id === 'trash' ? 'nav-trash' : 'corner-shortcuts'}
                     aria-current={section === '/' + id ? 'page' : undefined} onClick={() => { destination.current = id; setOpen(false) }}>
@@ -141,7 +141,7 @@ export function CornerMenu({ visible, section, recording, go, shortcuts }: { vis
                   {recording && <span className="corner-detail">{t('You can restart after recording')}</span>}</span>
                 {rowDot}
               </Menu.Item>}
-              {restart === 'ready' && failed && <p className="corner-detail" role="alert">{t("Yogurt couldn't restart. Try again.")}</p>}
+              {restart === 'ready' && failed && <p className="corner-detail" role="alert">{t("Turcopoles couldn't restart. Try again.")}</p>}
             </Menu.Popup>
           </Menu.Positioner>
         </Menu.Portal>

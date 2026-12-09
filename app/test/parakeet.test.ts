@@ -35,15 +35,15 @@ describe('which engine reads a track', () => {
 })
 
 describe('the kill switch', () => {
-  it('YOGURT_ASR=whisper, or "asr": "whisper" in the settings file, turns Parakeet off and says which', () => {
-    expect(asrKillSwitch({ YOGURT_ASR: 'whisper' })).toBe('YOGURT_ASR=whisper')
-    expect(asrKillSwitch({ YOGURT_ASR: ' Whisper ' })).toBeTruthy()
+  it('TURCOPOLES_ASR=whisper, or "asr": "whisper" in the settings file, turns Parakeet off and says which', () => {
+    expect(asrKillSwitch({ TURCOPOLES_ASR: 'whisper' })).toBe('TURCOPOLES_ASR=whisper')
+    expect(asrKillSwitch({ TURCOPOLES_ASR: ' Whisper ' })).toBeTruthy()
     expect(asrKillSwitch({}, { asr: 'whisper' })).toContain('settings.json')
   })
   it('anything else leaves it on', () => {
     expect(asrKillSwitch({})).toBeNull()
-    expect(asrKillSwitch({ YOGURT_ASR: 'parakeet' }, { asr: 'auto' })).toBeNull()
-    expect(asrKillSwitch({ YOGURT_ASR: '' }, { asr: 1 })).toBeNull()
+    expect(asrKillSwitch({ TURCOPOLES_ASR: 'parakeet' }, { asr: 'auto' })).toBeNull()
+    expect(asrKillSwitch({ TURCOPOLES_ASR: '' }, { asr: 1 })).toBeNull()
   })
 })
 

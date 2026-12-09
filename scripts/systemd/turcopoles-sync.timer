@@ -1,0 +1,10 @@
+[Unit]
+Description=Sincroniza o Turcopoles de madrugada, com a janela fechada
+
+[Timer]
+OnCalendar=*-*-* 04:30:00
+Persistent=true
+RandomizedDelaySec=15min
+
+[Install]
+WantedBy=timers.target

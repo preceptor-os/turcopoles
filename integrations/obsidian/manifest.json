@@ -1,10 +1,10 @@
 {
-  "id": "yogurt",
-  "name": "Yogurt",
+  "id": "turcopoles",
+  "name": "Turcopoles",
   "version": "0.1.0",
   "minAppVersion": "1.5.7",
-  "description": "Bring your meetings from Yogurt, the free local meeting notes app, into your vault: a note per meeting, kept up to date.",
+  "description": "Bring your meetings from Turcopoles, the free local meeting notes app, into your vault: a note per meeting, kept up to date.",
   "author": "Frigade",
-  "authorUrl": "https://yogurt.so",
+  "authorUrl": "https://github.com/preceptor-os/turcopoles",
   "isDesktopOnly": true
 }

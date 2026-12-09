@@ -1,0 +1,8 @@
+[Unit]
+Description=Synchronize local Turcopoles AppImage with preceptor-os/turcopoles
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=%h/.local/src/turcopoles/scripts/sync-installed.sh

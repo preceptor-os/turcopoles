@@ -28,21 +28,22 @@ export function feedFile(platform: string): string {
   return platform === 'darwin' ? 'latest-mac.yml' : platform === 'win32' ? 'latest.yml' : 'latest-linux.yml'
 }
 
-/** The newest release's feed, as GitHub serves it: the same file, and the same download count, as the updater's own check. */
-export const feedUrl = (platform: string): string => `https://github.com/FrigadeHQ/yogurt/releases/latest/download/${feedFile(platform)}`
+/** Turcopoles does not read the FrigadeHQ release feed. A packaged copy does not call this. */
+export const feedUrl = (platform: string): string => `https://github.com/preceptor-os/turcopoles/releases/latest/download/${feedFile(platform)}`
 
 /**
- * Installed copies update themselves from GitHub Releases (latest-mac.yml, latest.yml for the Windows installer,
- * latest-linux.yml). Not while developing, testing, or on a separate profile; on Linux only the AppImage can replace itself.
- * Never in a preview build (preview.yml by hand): it was never released, so there is nothing to look for.
+ * Upstream copies update themselves from GitHub Releases. Turcopoles does not: sovereignUpdates is off,
+ * so a packaged build never asks FrigadeHQ. The other conditions stay so the old rules are still readable.
  */
+export const sovereignUpdates = false
+
 export function updatesOn(o: { packaged: boolean; fake: boolean; profile: boolean; feed: boolean; platform?: string; appImage?: boolean; preview?: boolean }): boolean {
-  return o.packaged && !o.fake && !o.profile && o.feed && !o.preview && (o.platform !== 'linux' || !!o.appImage)
+  return sovereignUpdates && o.packaged && !o.fake && !o.profile && o.feed && !o.preview && (o.platform !== 'linux' || !!o.appImage)
 }
 
 /** preview.yml marks a build made by hand (not for a release) in the packaged package.json */
 export const isPreviewBuild = (packageJson: string): boolean => {
-  try { return JSON.parse(packageJson).yogurtPreview === true } catch { return false }
+  try { return JSON.parse(packageJson).turcopolesPreview === true } catch { return false }
 }
 
 let updater: AppUpdater | undefined
@@ -55,7 +56,7 @@ export function finishQuit(): void {
 }
 
 /**
- * Settings → Updates: the version, what the updater is doing, the on/off switch, and Restart Yogurt once a version is ready.
+ * Settings → Updates: the version, what the updater is doing, the on/off switch, and Restart Turcopoles once a version is ready.
  * available: false in a build that never updates (see updatesOn); Settings then shows only the version.
  * DOES NOT WORK WHILE RECORDING.
  */
@@ -79,7 +80,7 @@ export async function hookUpdates(d: { file: string; available: boolean; recordi
   ipcMain.handle('updates:set', (_e, on: unknown) => {
     if (typeof on !== 'boolean') return status()
     updateSettings(d.file, { autoUpdate: on ? undefined : false })
-    // off means off: a version that already downloaded doesn't install on quit either (Restart Yogurt still can)
+    // off means off: a version that already downloaded doesn't install on quit either (Restart Turcopoles still can)
     if (updater) updater.autoInstallOnAppQuit = on
     if (on) check()
     return status()
@@ -92,7 +93,7 @@ export async function hookUpdates(d: { file: string; available: boolean; recordi
   })
   ipcMain.handle('updates:restart', () => {
     if (state !== 'ready' || d.recording()) return false
-    // fake mode: as if Yogurt came back on the new version
+    // fake mode: as if Turcopoles came back on the new version
     if (d.fake) {
       d.fake.restarted()
       runningVersion = d.fake.version
@@ -110,7 +111,7 @@ export async function hookUpdates(d: { file: string; available: boolean; recordi
   const checked = () => updateSettings(d.file, { lastUpdateCheck: now() })
   // A copy with a version downloaded and waiting for a restart doesn't ask the updater again, so it would drop out of the
   // daily count until it quits. It fetches the same feed file instead, once a day, and nothing changes in the app:
-  // no download, no notification, Settings still says Restart Yogurt. Nothing else is sent.
+  // no download, no notification, Settings still says Restart Turcopoles. Nothing else is sent.
   const ping = d.ping ?? ((url: string) => net.fetch(url, { cache: 'no-store' }))
   let pinging = false
   const pingFeed = () => {
@@ -138,7 +139,7 @@ export async function hookUpdates(d: { file: string; available: boolean; recordi
   updater.on('update-downloaded', (info) => {
     set('ready', info.version)
     if (!Notification.isSupported() || d.quiet?.()) return
-    new Notification({ title: t('Yogurt {version} is ready', { version: info.version }), body: t('It installs the next time you quit Yogurt.') }).show()
+    new Notification({ title: t('Turcopoles {version} is ready', { version: info.version }), body: t('It installs the next time you quit Turcopoles.') }).show()
   })
   updater.on('error', (err) => {
     console.warn('checking for a new version failed', err.message)

@@ -8,7 +8,7 @@ export const FOLDER_ICONS = {
   graduation: msg('Graduation cap'), book: msg('Book'), flask: msg('Flask'), coffee: msg('Coffee'), house: msg('House'), plane: msg('Plane'),
 } as const
 export const FOLDER_COLORS = {
-  default: msg('Default'), violet: msg('Purple'), blue: msg('Blue'), teal: msg('Teal'), green: msg('Green'),
+  default: msg('Default'), violet: msg('Red'), blue: msg('Blue'), teal: msg('Teal'), green: msg('Green'),
   amber: msg('Amber'), orange: msg('Orange'), rose: msg('Pink'),
 } as const
 export type FolderIconId = keyof typeof FOLDER_ICONS

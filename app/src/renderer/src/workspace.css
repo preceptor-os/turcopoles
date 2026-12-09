@@ -530,7 +530,7 @@
 .ask-toolbar-button:not(.ask-send):hover:not(:disabled) { background:var(--control);color:var(--ink); }
 .ask-toolbar-button:not(.ask-send):active:not(:disabled) { background:var(--control-hover); }
 .ask-toolbar-button:disabled { color:var(--muted);opacity:.45; }
-/* A small violet orb: two pre-blurred layers turn under a veil that keeps the arrow readable; still until hovered. */
+/* A small crimson orb: two pre-blurred layers turn under a veil that keeps the arrow readable; still until hovered. */
 .ask-send { position:relative;isolation:isolate;overflow:hidden;background:var(--primary);color:var(--primary-ink);transition:transform 120ms ease-out;--orb-play:paused; }
 .ask-send::after { content:"";position:absolute;inset:0;pointer-events:none;border-radius:inherit;background:color-mix(in srgb,var(--primary) 74%,transparent);box-shadow:inset 0 0 0 1px #FFFFFF44; }
 .ask-send svg { position:relative;z-index:1; }
@@ -544,7 +544,7 @@
 .ask-send:active:not(:disabled) { transform:scale(.94); }
 .ask-send:disabled { background:transparent;border-color:var(--line); }
 .ask-send:disabled::after,.ask-send:disabled .orb-material,.ask-box[data-busy=true] .orb-material { display:none; }
-/* while answering, Send becomes a quiet grey Stop: purple stays the colour of sending, so typing ahead never looks ready to send */
+/* while answering, Send becomes a quiet grey Stop: red stays the colour of sending, so typing ahead never looks ready to send */
 .ask-stop { background:var(--control);color:var(--ink); }
 .ask-stop:hover:not(:disabled) { background:var(--control-hover);color:var(--ink); }
 .ask-stop:active:not(:disabled) { background:var(--control-pressed); }

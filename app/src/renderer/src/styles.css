@@ -19,12 +19,12 @@
   --ink: #23242A;
   --muted: #6E6F7B;
   --line: #E6E6EC;
-  --accent: #6F00FF;
-  --primary: #6F00FF;
+  --accent: #C81D2A;
+  --primary: #C81D2A;
   --primary-hover: color-mix(in srgb, var(--primary) 92%, black);
   --focus: var(--accent);
-  /* The recording pill is dark in both themes, so its accent stays the light brand purple. */
-  --pill-accent: #B780FF;
+  /* The recording pill is dark in both themes, so its accent stays the light crimson. */
+  --pill-accent: #FF8A94;
   --primary-ink: #FFFFFF;
   --accent-soft: color-mix(in srgb, var(--accent) 10%, var(--bg));
   --status-live: #416D48;
@@ -47,7 +47,7 @@
     --ink: #EEEFF4;
     --muted: #9A9BA9;
     --line: #32333D;
-    --accent: #B780FF;
+    --accent: #FF8A94;
     --accent-soft: color-mix(in srgb, var(--accent) 16%, var(--bg));
     --status-live: #AED4B5;
     --danger: #F28798;
@@ -316,7 +316,7 @@ html.widget, .widget-pill[data-illustration] { --pill:#232326;--pill-ink:#F7F7FA
 .note-prose strong { font-weight: 600; }
 .note-prose a { color: var(--accent); text-decoration: underline; text-underline-offset: 2px; }
 .note-prose p.is-editor-empty:first-child::before { content: attr(data-placeholder); color: var(--muted); float: inline-start; height: 0; pointer-events: none; }
-/* enhanced: Yogurt's words a shade lighter, the person's own (and headings, names) in full ink */
+/* enhanced: Turcopoles's words a shade lighter, the person's own (and headings, names) in full ink */
 .note-prose.enhanced { color: var(--written); }
 .note-prose.enhanced h1, .note-prose.enhanced h2, .note-prose.enhanced h3 { color: var(--heading); }
 .note-prose.enhanced strong, .note-prose .mine { color: var(--ink); }
@@ -838,7 +838,7 @@ html:not(.widget) button:focus-visible, html:not(.widget) input:focus-visible { 
 
 /* Name ink comes from the same folder token in both transcript surfaces. */
 :is(.line-who,.widget-preview-speaker)[data-folder-color] { color:var(--folder-ink); }
-/* Keep violet names readable over highlighted transcript rows. The recorder's names use the pill's light purple. */
+/* Keep the crimson names readable over highlighted transcript rows. The recorder's names use the pill's light red. */
 .line-who[data-folder-color=violet] { background:var(--bg);border-radius:4px; }
 
 /* Calendar linking lives in the date popover; attendee editing stays in People. */
