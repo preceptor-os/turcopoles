@@ -132,7 +132,15 @@ export function CornerMenu({ visible, section, recording, go, shortcuts }: { vis
                 }
                 const unreadNews = id === 'news' && unread
                 return <Menu.LinkItem key={id} closeOnClick label={labels[id]} href={cornerLinks[id]} target="_blank" rel="noopener noreferrer"
-                  aria-description={unreadNews ? t('New') : undefined} onClick={id === 'news' ? () => void rememberRelease() : undefined}>
+                  aria-description={unreadNews ? t('New') : undefined} onClick={(event) => {
+                    const open = window.turcopoles.links?.open
+                    if (open) {
+                      event?.preventDefault?.()
+                      void open(cornerLinks[id])
+                    }
+                    if (id === 'news') return rememberRelease()
+                    return undefined
+                  }}>
                   {icon}<span>{labels[id]}</span>{unreadNews && rowDot}
                 </Menu.LinkItem>
               })}

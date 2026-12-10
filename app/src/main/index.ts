@@ -23,6 +23,7 @@ import { x11Relaunch } from './display'
 import { isAppRoute } from '../shared/routes'
 import { resumesNote } from '../shared/agendaNote'
 import { relaunchOptions, stripAppImageEnv } from './relaunch'
+import { openExternalUrl } from './openExternal'
 import { capabilities, micListHelper, platformOf, supportedKinds } from '../shared/platform'
 import { app, BrowserWindow, dialog, ipcMain, nativeTheme, net, powerMonitor, protocol, safeStorage, screen, session, shell } from 'electron'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -174,7 +175,20 @@ app.on('second-instance', (_e, argv) => {
 /** Links open in the user's browser, never inside the app window. */
 function openExternally(url: string) {
   // fake mode opens nothing (tests), unless a person trying it by hand asks for links (TURCOPOLES_FAKE_OPEN_LINKS=1)
-  if ((!isFake() || process.env.TURCOPOLES_FAKE_OPEN_LINKS === '1') && /^https:\/\//.test(url)) void shell.openExternal(url)
+  return openExternalUrl(url, {
+    fake: isFake(),
+    allowFakeOpen: process.env.TURCOPOLES_FAKE_OPEN_LINKS === '1',
+  })
+}
+
+function isOwnRendererUrl(url: string): boolean {
+  const devUrl = process.env.ELECTRON_RENDERER_URL
+  if (devUrl) {
+    const base = devUrl.replace(/\/+$/, '')
+    return url === base || url.startsWith(`${base}/`) || url.startsWith(`${base}?`) || url.startsWith(`${base}#`)
+  }
+  const ownFile = pathToFileURL(join(__dirname, '../renderer/index.html')).toString()
+  return url === ownFile || url.startsWith(`${ownFile}#`) || url.startsWith(`${ownFile}?`)
 }
 
 let updateWidgetVisibility = () => {}
@@ -216,8 +230,7 @@ function createWindow() {
   }
   win.webContents.setWindowOpenHandler(({ url }) => { openExternally(url); return { action: 'deny' } })
   win.webContents.on('will-navigate', (e, url) => {
-    const ownPage = process.env.ELECTRON_RENDERER_URL ? url.startsWith(process.env.ELECTRON_RENDERER_URL) : url === pathToFileURL(join(__dirname, '../renderer/index.html')).toString()
-    if (ownPage) return
+    if (isOwnRendererUrl(url)) return
     e.preventDefault()
     openExternally(url)
   })
@@ -482,7 +495,7 @@ function startDetection(refreshCalendarLinks: () => void) {
     valid: (id, event) => { const m = storeRef?.meeting(id); return m?.state === 'prepared' && m.trashedAt == null && matchesEvent(event, m.eventId) && m.eventStartedAt === event.start },
     open: id => { prompts.hide(); goTo(`/note/${id}`) },
     unavailable: () => goTo(''),
-    join: async url => { if (!isFake() && /^https:\/\//.test(url)) await shell.openExternal(url) },
+    join: async url => { await openExternalUrl(url, { fake: isFake() }) },
     earlyStart: async () => caps.callNames && (await permissions.status()).accessibility === 'granted',
     canRecord: async () => {
       const status = await permissions.status()
@@ -1603,6 +1616,10 @@ app.whenReady().then(() => {
   })
   ipcMain.handle('nav:current', () => route)
   ipcMain.handle('nav:take-ask', () => { const pending = pendingAsk; pendingAsk = false; return pending })
+  ipcMain.handle('links:open', (e, url: unknown) => {
+    if (typeof url !== 'string' || e.sender !== win?.webContents || e.senderFrame !== e.sender.mainFrame || !isOwnRendererUrl(e.senderFrame?.url ?? '')) return false
+    return openExternally(url)
+  })
   // opened at login: just the menu bar, until a call or a click
   // opened by an AI app's turcopoles-mcp: the same, so no window jumps in front of it, and no call watching either (#147)
   if (quietStart!.window()) createWindow()

@@ -272,6 +272,9 @@ const api: TurcopolesApi = {
     later: () => ipcRenderer.invoke('updates:later'),
     onStatus: (fn) => { const f = (_e: unknown, s: UpdateStatus) => fn(s); ipcRenderer.on('updates:status', f); return () => { ipcRenderer.off('updates:status', f) } },
   },
+  links: {
+    open: (url) => ipcRenderer.invoke('links:open', url),
+  },
   autoExport: {
     get: () => ipcRenderer.invoke('auto-export:get'),
     set: (on) => ipcRenderer.invoke('auto-export:set', on),

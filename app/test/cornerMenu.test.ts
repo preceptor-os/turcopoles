@@ -198,3 +198,23 @@ it('enables pointer highlighting on movement or entry completion', () => {
     root().onOpenChange(false); render()
   }
 })
+
+it('opens external menu links via window.turcopoles.links.open and prevents default anchor navigation', async () => {
+  const open = vi.fn(async () => true)
+  ;(window.turcopoles as unknown as { links: { open: typeof open } }).links = { open }
+  mount(); notify(ready); render()
+  const expected: Array<[string, string]> = [
+    ['news', 'https://github.com/preceptor-os/turcopoles/releases'],
+    ['github', 'https://github.com/preceptor-os/turcopoles'],
+    ['discord', 'https://github.com/preceptor-os/turcopoles/issues'],
+    ['feedback', 'https://github.com/preceptor-os/turcopoles/issues/new'],
+  ]
+  for (const [_id, url] of expected) {
+    const link = nodes(tree).find(n => n.type === Menu.LinkItem && n.props.href === url)
+    expect(link, url).toBeDefined()
+    const preventDefault = vi.fn()
+    await link!.props.onClick({ preventDefault })
+    expect(preventDefault).toHaveBeenCalledOnce()
+  }
+  expect(open.mock.calls).toEqual(expected.map(([, url]) => [url]))
+})

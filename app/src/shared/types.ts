@@ -208,6 +208,9 @@ export type TurcopolesApi = {
     later(): Promise<void>
     onStatus(fn: (s: UpdateStatus) => void): () => void
   }
+  links: {
+    open(url: string): Promise<boolean>
+  }
   /** Settings → Backup: a copy of each meeting in a folder */
   autoExport: {
     get(): Promise<AutoExportState>
