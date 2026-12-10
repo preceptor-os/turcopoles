@@ -1,7 +1,14 @@
 appId: so.turcopoles.app
 productName: Turcopoles
 copyright: Copyright © 2026 Frigade
-# Turcopoles does not publish to FrigadeHQ and does not install their releases.
+# GitHub Releases: every v* tag (or release workflow_dispatch) builds Mac, Windows and Linux (.github/workflows/release.yml).
+# Fixed file names, so releases/latest/download/Turcopoles-mac-arm64.dmg (and the Windows and Linux ones) point at the newest.
+# Generates latest-mac.yml, latest.yml and latest-linux.yml for our sovereign fork (preceptor-os/turcopoles).
+publish:
+  provider: github
+  owner: preceptor-os
+  repo: turcopoles
+  releaseType: release
 extraMetadata:
   name: turcopoles
 directories:
