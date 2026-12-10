@@ -100,4 +100,110 @@ describe('validateCatalog', () => {
   it('requires at least one starter model', () => {
     expect(validateCatalog({ ...shipped, models: [models[3]] }, licenses).ok).toBe(false)
   })
+  it('accepts optional sovereign metadata, tier, agentCapable and valid HTTPS mirrors', () => {
+    const sovereign = {
+      ...models[2],
+      id: 'turcopoles-notes-e4b',
+      agentCapable: true,
+      sovereign: true,
+      tier: 'starter' as const,
+      builds: [{
+        ...models[2].builds[0],
+        url: 'https://huggingface.co/eriktonon/turcopoles-notes-e4b-GGUF/resolve/' + 'b'.repeat(40) + '/turcopoles-notes-e4b-Q4_K_M.gguf',
+        mirrors: [
+          'https://github.com/eriktonon/turcopoles-models/releases/download/v1/turcopoles-notes-e4b-Q4_K_M.gguf',
+          'https://cdn.example.org/models/turcopoles-notes-e4b-Q4_K_M.gguf',
+        ],
+      }],
+    }
+    const r = validateCatalog({ ...shipped, models: [sovereign] }, licenses)
+    expect(r.ok ? [] : r.errors).toEqual([])
+    if (!r.ok) throw new Error(r.errors.join('; '))
+    expect(r.catalog.models[0]).toMatchObject({ agentCapable: true, sovereign: true, tier: 'starter' })
+    expect(r.catalog.models[0].builds[0].mirrors).toHaveLength(2)
+  })
+  it('rejects invalid tier or more than 5 mirrors', () => {
+    const badTier = { ...models[2], tier: 'ultra' }
+    expect(validateCatalog({ ...shipped, models: [badTier] }, licenses).ok).toBe(false)
+    const tooManyMirrors = {
+      ...models[2],
+      builds: [{
+        ...models[2].builds[0],
+        mirrors: Array.from({ length: 6 }, (_, i) => `https://mirror${i}.example.org/m.gguf`),
+      }],
+    }
+    expect(validateCatalog({ ...shipped, models: [tooManyMirrors] }, licenses).ok).toBe(false)
+  })
+  it('rejects unsafe artifact URLs on both build.url and mirrors (non-HTTPS, private/transition IPs, CGNAT, credentials, raw traversal)', () => {
+    const unsafeUrls = [
+      'http://cdn.example.org/model.gguf',
+      'file:///tmp/model.gguf',
+      'https://user:pass@cdn.example.org/model.gguf',
+      'https://localhost/model.gguf',
+      'https://localhost./model.gguf',
+      'https://local/model.gguf',
+      'https://internal/model.gguf',
+      'https://router.home.arpa/model.gguf',
+      'https://box.lan/model.gguf',
+      'https://127.0.0.1/model.gguf',
+      'https://10.0.0.5/model.gguf',
+      'https://100.64.0.1/model.gguf',
+      'https://172.16.0.1/model.gguf',
+      'https://192.168.3.109/model.gguf',
+      'https://198.18.0.1/model.gguf',
+      'https://224.0.0.1/model.gguf',
+      'https://169.254.169.254/model.gguf',
+      'https://0.0.0.0/model.gguf',
+      'https://[::]/model.gguf',
+      'https://[::1]/model.gguf',
+      'https://[::127.0.0.1]/model.gguf',
+      'https://[::192.168.3.1]/model.gguf',
+      'https://[::ffff:127.0.0.1]/model.gguf',
+      'https://[::ffff:0:127.0.0.1]/model.gguf',
+      'https://[64:ff9b::127.0.0.1]/model.gguf',
+      'https://[64:ff9b:1::10.0.0.1]/model.gguf',
+      'https://[2002:7f00:0001::1]/model.gguf',
+      'https://[2001:db8::1]/model.gguf',
+      'https://[fe80::1]/model.gguf',
+      'https://[fd00::1]/model.gguf',
+      'https://[ff02::1]/model.gguf',
+      'https://nas.local/model.gguf',
+      'https://cache.internal/model.gguf',
+      'https://cdn.example.org/notes.txt',
+      'https://cdn.example.org/.hidden.gguf',
+      'https://cdn.example.org/foo..bar.gguf',
+      'https://cdn.example.org/a/../model.gguf',
+      'https://cdn.example.org/%2e%2e/model.gguf',
+      'https://cdn.example.org/%2e./model.gguf',
+      'https://cdn.example.org/a%2fb.gguf',
+      'https://cdn.example.org/a%5cb.gguf',
+      'https://cdn.example.org/..%2F..%2Fetc%2Fpasswd',
+    ]
+    for (const bad of unsafeUrls) {
+      const badPrimary = { ...models[2], builds: [{ ...models[2].builds[0], url: bad }] }
+      expect(validateCatalog({ ...shipped, models: [badPrimary] }, licenses).ok, `primary: ${bad}`).toBe(false)
+      const badMirror = { ...models[2], builds: [{ ...models[2].builds[0], mirrors: [bad] }] }
+      expect(validateCatalog({ ...shipped, models: [badMirror] }, licenses).ok, `mirror: ${bad}`).toBe(false)
+    }
+  })
+  it('rejects duplicate mirror URLs including matching build.url', () => {
+    const sameAsPrimary = {
+      ...models[2],
+      builds: [{ ...models[2].builds[0], mirrors: [models[2].builds[0].url] }],
+    }
+    const r1 = validateCatalog({ ...shipped, models: [sameAsPrimary] }, licenses)
+    expect(r1.ok).toBe(false)
+    if (!r1.ok) expect(r1.errors.some((e) => e.includes('duplicate mirror url'))).toBe(true)
+
+    const dupMirrors = {
+      ...models[2],
+      builds: [{
+        ...models[2].builds[0],
+        mirrors: ['https://cdn.example.org/m.gguf', 'https://cdn.example.org/m.gguf'],
+      }],
+    }
+    const r2 = validateCatalog({ ...shipped, models: [dupMirrors] }, licenses)
+    expect(r2.ok).toBe(false)
+    if (!r2.ok) expect(r2.errors.some((e) => e.includes('duplicate mirror url'))).toBe(true)
+  })
 })

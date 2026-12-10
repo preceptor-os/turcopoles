@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
-import { speedKey, type Catalog, type Hardware } from '@turcopoles/picker'
+import { pick, speedKey, type Catalog, type Hardware } from '@turcopoles/picker'
 import bundled from '../../catalog/catalog.json'
 import { asrFor, SetupController, type SetupDeps, type SpeedDeps, type SpeedResult } from '../src/main/setup'
 import { fakeDownloadDeps } from '../src/main/fake'
@@ -43,7 +43,7 @@ function setup(over: Partial<SetupDeps> = {}) {
   return { c, states, root, rec }
 }
 
-const starterUrl = catalog.models.find((m) => m.starter)!.builds[0].url
+const starterUrl = pick(m1max, catalog.models).starter!.build.url
 const bigUrl = catalog.models.find((m) => m.id === 'gemma-4-26b-a4b')!.builds[0].url
 const embedUrl = catalog.embedding.url
 const turboUrl = catalog.asr[0].url
@@ -119,7 +119,7 @@ describe('SetupController', () => {
     await vi.waitFor(() => expect(rec.asked).toContain(starterUrl))
     rec.release()
     await vi.waitFor(() => expect(arrived).toHaveLength(1))
-    expect(c.installed()?.llm).toMatch(/E4B/)
+    expect(c.installed()?.llm).toMatch(/e4b/i)
     await c.idle()
   })
 
@@ -133,7 +133,7 @@ describe('SetupController', () => {
     expect(c.state.phase).toBe('ready')
     await c.idle()
     expect(c.state.phase).toBe('ready')
-    expect(c.installed()?.llm).toMatch(/E4B/)
+    expect(c.installed()?.llm).toMatch(/e4b/i)
   })
 
   it('the embedding model (meaning search) comes after the first notes model and before the bigger one; ready never waits for it', async () => {
@@ -287,7 +287,7 @@ describe('SetupController', () => {
       expect(peak).toBe(1)
       release()
       await c.idle()
-      expect(c.installed()?.llm).toMatch(/E4B/)
+      expect(c.installed()?.llm).toMatch(/e4b/i)
       expect(arrived).toHaveBeenCalledOnce()
       expect(states.every((s) => s.phase !== 'error')).toBe(true)
       expect(vi.getTimerCount()).toBe(0)

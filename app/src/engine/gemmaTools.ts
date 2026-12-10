@@ -55,7 +55,8 @@ export class GemmaTools extends Gemma4ChatWrapper {
     const identities = [general.name, general.basename, general.repo_url,
       ...Object.values(general.base_model ?? {}).flatMap(base => typeof base === 'object' ? [base.name, base.repo_url] : [])]
     // E4B quantizations identify their base model even when the display name is generic.
-    this.primeThought = !identities.some(name => name && /(?:^|[ /_-])gemma[ _-]*4[ _-]*e4b(?=$|[ _-])/i.test(name))
+    const E4B_IDENTITY = /(?:^|[ /_-])(?:gemma[ _-]*4[ _-]*e4b|turcopoles[ _-]*notes[ _-]*e4b)(?=$|[ _-])/i
+    this.primeThought = !identities.some(name => name && E4B_IDENTITY.test(name))
   }
 
   // Larger Gemma models can start thinking even when disabled. Keep a completed native channel at each continuation.

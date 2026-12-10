@@ -3,7 +3,7 @@ import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
-import { ChecksumError, ensureFile, fetchResumable, fileNameFor, isVerified, partialDownloadGB, retryStalled, safeRelPath, type DownloadDeps } from '../src/main/downloader'
+import { ChecksumError, DiskSpaceError, ensureFile, fetchResumable, fileNameFor, isVerified, partialDownloadGB, retryStalled, safeRelPath, validateDownloadUrl, type DownloadDeps } from '../src/main/downloader'
 
 const URL = 'https://huggingface.co/x/y/resolve/main/model-Q4.gguf'
 const dir = () => mkdtempSync(join(tmpdir(), 'turcopoles-dl-'))
@@ -117,6 +117,215 @@ describe('ensureFile', () => {
   })
 })
 
+describe('validateDownloadUrl & multi-mirror failover', () => {
+  const MIRROR_1 = 'https://github.com/eriktonon/models/releases/download/v1/model-Q4.gguf'
+  const MIRROR_2 = 'https://cdn.example.org/models/model-Q4.gguf'
+
+  it('validates public HTTPS URLs and rejects unsafe protocols, private/transition hosts, credentials and raw traversal', () => {
+    expect(validateDownloadUrl(URL)).toBe(URL)
+    expect(validateDownloadUrl(MIRROR_1)).toBe(MIRROR_1)
+    for (const bad of [
+      'http://huggingface.co/x/y/model.gguf',
+      'file:///etc/passwd',
+      'https://user:pass@huggingface.co/x/y/model.gguf',
+      'https://127.0.0.1/model.gguf',
+      'https://localhost/model.gguf',
+      'https://localhost./model.gguf',
+      'https://local/model.gguf',
+      'https://internal/model.gguf',
+      'https://nas.home.arpa/model.gguf',
+      'https://nas.lan/model.gguf',
+      'https://10.0.0.1/model.gguf',
+      'https://100.64.0.1/model.gguf',
+      'https://172.16.0.1/model.gguf',
+      'https://192.168.3.109/model.gguf',
+      'https://198.18.0.1/model.gguf',
+      'https://224.0.0.1/model.gguf',
+      'https://169.254.169.254/model.gguf',
+      'https://[::]/model.gguf',
+      'https://[::1]/model.gguf',
+      'https://[::127.0.0.1]/model.gguf',
+      'https://[::192.168.3.1]/model.gguf',
+      'https://[::ffff:192.168.1.1]/model.gguf',
+      'https://[::ffff:0:127.0.0.1]/model.gguf',
+      'https://[64:ff9b::127.0.0.1]/model.gguf',
+      'https://[64:ff9b:1::10.0.0.1]/model.gguf',
+      'https://[2002:7f00:0001::1]/model.gguf',
+      'https://[2001:db8::1]/model.gguf',
+      'https://[fe80::1]/model.gguf',
+      'https://[fc00::1]/model.gguf',
+      'https://[ff02::1]/model.gguf',
+      'https://nas.local/model.gguf',
+      'https://mirror.internal/model.gguf',
+      'https://cdn.example.org/readme.txt',
+      'https://cdn.example.org/.hidden.gguf',
+      'https://cdn.example.org/foo..bar.gguf',
+      'https://cdn.example.org/a/../model.gguf',
+      'https://cdn.example.org/%2e%2e/model.gguf',
+      'https://cdn.example.org/%2e./model.gguf',
+      'https://cdn.example.org/a%2fb.gguf',
+      'https://cdn.example.org/a%5cb.gguf',
+      'https://cdn.example.org/..%2F..%2Fetc%2Fpasswd',
+    ]) {
+      expect(() => validateDownloadUrl(bad), bad).toThrow()
+    }
+  })
+
+  it('rejects insecure or private primary URL in ensureFile by default', async () => {
+    const d = dir()
+    const dp = deps()
+    await expect(ensureFile({ url: 'http://192.168.3.1/m.gguf', sha256: 'good', sizeGB: 1, dir: d }, dp)).rejects.toThrow()
+    await expect(ensureFile({ url: 'https://192.168.3.1/m.gguf', sha256: 'good', sizeGB: 1, dir: d }, dp)).rejects.toThrow()
+    await expect(ensureFile({ url: 'https://user:pass@cdn.example.org/m.gguf', sha256: 'good', sizeGB: 1, dir: d }, dp)).rejects.toThrow()
+    expect(dp.download).not.toHaveBeenCalled()
+  })
+
+  it('deduplicates concurrent ensureFile calls for the same target path (single-flight)', async () => {
+    const d = dir()
+    let release!: () => void
+    const gate = new Promise<void>((r) => { release = r })
+    const dp = deps({
+      download: vi.fn(async (_u, base, f) => {
+        await gate
+        writeFileSync(join(base, f), 'single-flight-data')
+      }),
+    })
+    const p1 = ensureFile({ url: URL, sha256: 'good', sizeGB: 1, dir: d }, dp)
+    const p2 = ensureFile({ url: URL, sha256: 'good', sizeGB: 1, dir: d }, dp)
+    release()
+    const [r1, r2] = await Promise.all([p1, p2])
+    expect(r1).toBe(join(d, 'model-Q4.gguf'))
+    expect(r2).toBe(r1)
+    expect(dp.download).toHaveBeenCalledTimes(1)
+  })
+
+  it('allows one concurrent caller to abort without cancelling the shared single-flight download', async () => {
+    const d = dir()
+    let release!: () => void
+    const gate = new Promise<void>((r) => { release = r })
+    const dp = deps({
+      download: vi.fn(async (_u, base, f) => {
+        await gate
+        writeFileSync(join(base, f), 'data')
+      }),
+    })
+    const ac2 = new AbortController()
+    const p1 = ensureFile({ url: URL, sha256: 'good', sizeGB: 1, dir: d }, dp)
+    const p2 = ensureFile({ url: URL, sha256: 'good', sizeGB: 1, dir: d, signal: ac2.signal }, dp)
+    ac2.abort(new Error('caller2 cancelled'))
+    await expect(p2).rejects.toThrow('caller2 cancelled')
+    release()
+    await expect(p1).resolves.toBe(join(d, 'model-Q4.gguf'))
+    expect(dp.download).toHaveBeenCalledTimes(1)
+  })
+
+  it('fails fast before any download if any mirror URL is unsafe', async () => {
+    const d = dir()
+    const dp = deps()
+    await expect(ensureFile({ url: URL, mirrors: ['http://192.168.3.109/model.gguf'], sha256: 'good', sizeGB: 1, dir: d }, dp)).rejects.toThrow()
+    expect(dp.download).not.toHaveBeenCalled()
+  })
+
+  it('fails over from a failing primary to a healthy mirror and clears .part before switching hosts', async () => {
+    const d = dir()
+    const part = join(d, 'model-Q4.gguf.part')
+    const called: string[] = []
+    const partExistedOnMirror: boolean[] = []
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      const dp = deps({
+        download: vi.fn(async (u, base, f) => {
+          called.push(u)
+          if (u === URL) {
+            writeFileSync(part, 'partial-from-primary')
+            throw new Error('Download failed: HTTP 503')
+          }
+          partExistedOnMirror.push(existsSync(part))
+          writeFileSync(join(base, f), 'data-from-mirror')
+        }),
+      })
+      const p = await ensureFile({ url: URL, mirrors: [MIRROR_1, MIRROR_2], sha256: 'good', sizeGB: 1, dir: d }, dp)
+      expect(p).toBe(join(d, 'model-Q4.gguf'))
+      expect(called).toEqual([URL, MIRROR_1])
+      expect(partExistedOnMirror).toEqual([false])
+      expect(isVerified(d, 'model-Q4.gguf', 'good')).toBe(true)
+    } finally { warn.mockRestore() }
+  })
+
+  it('fails over to mirror on checksum mismatch and cleans up corrupted primary output', async () => {
+    const d = dir()
+    const called: string[] = []
+    const hashes = ['corrupted', 'good']
+    const dp = deps({
+      download: vi.fn(async (u, base, f) => {
+        called.push(u)
+        writeFileSync(join(base, f), u)
+      }),
+      hashFile: vi.fn(async () => hashes.shift()!),
+    })
+    const p = await ensureFile({ url: URL, mirrors: [MIRROR_1], sha256: 'good', sizeGB: 1, dir: d }, dp)
+    expect(p).toBe(join(d, 'model-Q4.gguf'))
+    expect(called).toEqual([URL, MIRROR_1])
+    expect(isVerified(d, 'model-Q4.gguf', 'good')).toBe(true)
+  })
+
+  it('throws ChecksumError when every mirror fails checksum verification', async () => {
+    const d = dir()
+    const dp = deps({ hashFile: vi.fn(async () => 'bad') })
+    await expect(ensureFile({ url: URL, mirrors: [MIRROR_1], sha256: 'good', sizeGB: 1, dir: d }, dp)).rejects.toBeInstanceOf(ChecksumError)
+    expect(dp.download).toHaveBeenCalledTimes(2)
+    expect(existsSync(join(d, 'model-Q4.gguf'))).toBe(false)
+    expect(existsSync(join(d, 'model-Q4.gguf.part'))).toBe(false)
+  })
+
+  it('propagates the network error when all mirrors fail with HTTP/network errors', async () => {
+    const d = dir()
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      const dp = deps({
+        download: vi.fn(async (u) => {
+          throw new Error(u === URL ? 'Download failed: HTTP 503' : 'Download failed: HTTP 403')
+        }),
+      })
+      await expect(ensureFile({ url: URL, mirrors: [MIRROR_1], sha256: 'good', sizeGB: 1, dir: d }, dp)).rejects.toThrow('HTTP 403')
+      expect(dp.download).toHaveBeenCalledTimes(2)
+    } finally { warn.mockRestore() }
+  })
+
+  it('never fails over on ENOSPC or AbortSignal', async () => {
+    const d1 = dir()
+    const part = join(d1, 'model-Q4.gguf.part')
+    const dpEnospc = deps({
+      freeDiskGB: vi.fn().mockResolvedValueOnce(500).mockResolvedValue(0),
+      download: vi.fn(async () => {
+        writeFileSync(part, 'keep-me')
+        throw Object.assign(new Error('write failed'), { code: 'ENOSPC' })
+      }),
+    })
+    await expect(ensureFile({ url: URL, mirrors: [MIRROR_1], sha256: 'good', sizeGB: 1, dir: d1 }, dpEnospc)).rejects.toBeInstanceOf(DiskSpaceError)
+    expect(dpEnospc.download).toHaveBeenCalledTimes(1)
+    expect(readFileSync(part, 'utf8')).toBe('keep-me')
+
+    const d2 = dir()
+    const ac = new AbortController()
+    const dpAbort = deps({
+      download: vi.fn(async () => {
+        ac.abort(new Error('user stopped'))
+        throw new Error('aborted')
+      }),
+    })
+    await expect(ensureFile({ url: URL, mirrors: [MIRROR_1], sha256: 'good', sizeGB: 1, dir: d2, signal: ac.signal }, dpAbort)).rejects.toThrow('aborted')
+    expect(dpAbort.download).toHaveBeenCalledTimes(1)
+  })
+
+  it('deduplicates mirrors equal to primary URL and keeps 2-attempt checksum retry', async () => {
+    const d = dir()
+    const dp = deps({ hashFile: vi.fn(async () => 'bad') })
+    await expect(ensureFile({ url: URL, mirrors: [URL], sha256: 'good', sizeGB: 1, dir: d }, dp)).rejects.toBeInstanceOf(ChecksumError)
+    expect(dp.download).toHaveBeenCalledTimes(2)
+  })
+})
+
 describe('file name safety', () => {
   it('rejects path traversal in the url', () => {
     expect(() => fileNameFor('https://huggingface.co/x/..%2F..%2Fetc%2Fpasswd')).toThrow()
@@ -161,7 +370,10 @@ describe('fetchResumable (real HTTP, local server)', () => {
       const m = /bytes=(\d+)-/.exec(req.headers.range ?? '')
       const from = m ? Number(m[1]) : 0
       if (from >= body.length) { res.writeHead(416).end(); return }
-      res.writeHead(m ? 206 : 200, { 'content-length': body.length - from })
+      res.writeHead(m ? 206 : 200, {
+        'content-length': body.length - from,
+        ...(m ? { 'content-range': `bytes ${from}-${body.length - 1}/${body.length}` } : {}),
+      })
       res.end(body.subarray(from))
     })
     await new Promise<void>((r) => server.listen(0, '127.0.0.1', r))
@@ -192,5 +404,60 @@ describe('fetchResumable (real HTTP, local server)', () => {
       await fetchResumable(url, join(d, 'f.bin'), () => {}, new AbortController().signal, () => {})
       expect(readFileSync(join(d, 'f.bin')).equals(body)).toBe(true)
     })
+  })
+  it('blocks SSRF redirects to private or non-HTTPS hosts and enforces max redirect hops', async () => {
+    const d = dir()
+    const ssrfFetch = vi.fn(async () => new Response(null, { status: 302, headers: { location: 'http://127.0.0.1:8080/secret' } }))
+    await expect(fetchResumable(URL, join(d, 'm.gguf'), () => {}, new AbortController().signal, () => {}, ssrfFetch))
+      .rejects.toThrow(/Unsafe redirect URL/)
+    expect(ssrfFetch).toHaveBeenCalledTimes(1)
+
+    const privHttpsFetch = vi.fn(async () => new Response(null, { status: 302, headers: { location: 'https://169.254.169.254/latest/meta-data/' } }))
+    await expect(fetchResumable(URL, join(d, 'm.gguf'), () => {}, new AbortController().signal, () => {}, privHttpsFetch))
+      .rejects.toThrow(/Unsafe private redirect URL host/)
+
+    const credFetch = vi.fn(async () => new Response(null, { status: 302, headers: { location: 'https://user:pass@cdn.example.org/blob' } }))
+    await expect(fetchResumable(URL, join(d, 'm.gguf'), () => {}, new AbortController().signal, () => {}, credFetch))
+      .rejects.toThrow(/embedded credentials/)
+
+    // Valid public HTTPS redirect (e.g. HF -> signed CDN blob URL without .gguf extension) succeeds
+    const validRedirectFetch = vi.fn()
+      .mockResolvedValueOnce(new Response(null, { status: 302, headers: { location: 'https://cas-bridge.xethub.hf.co/signed-blob?token=abc' } }))
+      .mockResolvedValueOnce(new Response(body, { status: 200, headers: { 'content-length': String(body.length) } }))
+    await fetchResumable(URL, join(d, 'ok.gguf'), () => {}, new AbortController().signal, () => {}, validRedirectFetch)
+    expect(readFileSync(join(d, 'ok.gguf')).equals(body)).toBe(true)
+    expect(validRedirectFetch).toHaveBeenCalledTimes(2)
+
+    // Exceeding max redirect hops throws
+    const loopFetch = vi.fn(async () => new Response(null, { status: 302, headers: { location: 'https://cdn.example.org/next' } }))
+    await expect(fetchResumable(URL, join(d, 'loop.gguf'), () => {}, new AbortController().signal, () => {}, loopFetch))
+      .rejects.toThrow(/too many redirects/)
+    expect(loopFetch).toHaveBeenCalledTimes(6)
+  })
+  it('restarts cleanly from byte 0 when HTTP 206 returns a missing or mismatched Content-Range', async () => {
+    const d = dir()
+    writeFileSync(join(d, 'bad206.bin.part'), body.subarray(0, 4000))
+    const calls: (Record<string, string> | undefined)[] = []
+    const bad206Fetch = vi.fn(async (_u: string, init?: RequestInit) => {
+      const h = init?.headers as Record<string, string> | undefined
+      calls.push(h)
+      if (h?.Range) {
+        return new Response(body.subarray(100), { status: 206, headers: { 'content-range': `bytes 100-${body.length - 1}/${body.length}`, 'content-length': String(body.length - 100) } })
+      }
+      return new Response(body, { status: 200, headers: { 'content-length': String(body.length) } })
+    })
+    await fetchResumable(URL, join(d, 'bad206.bin'), () => {}, new AbortController().signal, () => {}, bad206Fetch)
+    expect(calls).toHaveLength(2)
+    expect(calls[0]?.Range).toBe('bytes=4000-')
+    expect(calls[1]?.Range).toBeUndefined()
+    expect(readFileSync(join(d, 'bad206.bin')).equals(body)).toBe(true)
+  })
+  it('rejects HTTP 416 when no partial file exists', async () => {
+    const d = dir()
+    const fetch416 = vi.fn(async () => new Response(null, { status: 416 }))
+    await expect(fetchResumable(URL, join(d, 'empty416.bin'), () => {}, new AbortController().signal, () => {}, fetch416))
+      .rejects.toThrow(/HTTP 416 without partial file/)
+    expect(existsSync(join(d, 'empty416.bin'))).toBe(false)
+    expect(existsSync(join(d, 'empty416.bin.part'))).toBe(false)
   })
 })

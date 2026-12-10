@@ -11,9 +11,13 @@ export interface Hardware {
   cores?: number
 }
 
+export type ModelTier = 'starter' | 'balanced' | 'pro'
+
 export interface CatalogBuild {
   quant: string
   url: string
+  /** Optional HTTPS mirror URLs serving the exact same immutable artifact (identical sha256) */
+  mirrors?: string[]
   sha256: string
   sizeGB: number
   paramsB: number
@@ -31,6 +35,12 @@ export interface CatalogModel {
   minAppVersion: string
   addedAt: string
   starter: boolean
+  /** Explicit Ask-agent tool-calling capability; overrides legacy hardcoded ID set when defined */
+  agentCapable?: boolean
+  /** Marks first-party sovereign fine-tuned models (used for deterministic starter tie-break) */
+  sovereign?: boolean
+  /** Semantic hardware/quality tier */
+  tier?: ModelTier
   /** offered only when no other model runs well here (a tiny model for weak computers) */
   lastResort?: boolean
   /** a squeezed build of this other model: offered only where that one doesn't run well */

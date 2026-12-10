@@ -8,8 +8,9 @@ import { WelcomeArt } from '../src/renderer/src/components/OnboardingArt'
 it('holds a single meter frame on the welcome illustration and uses the live meter on the recorder', () => {
   const render = (illustration: boolean, expanded = false) => renderToStaticMarkup(createElement(RecordingPill, { time: '0:24', illustration, expanded }))
   const sample = render(true)
-  expect(sample).toMatch(/<svg data-testid="widget-wave"/)
-  expect(sample.match(/<rect /g)).toHaveLength(5)
+  const wave = sample.match(/<svg data-testid="widget-wave"[\s\S]*?<\/svg>/)?.[0] ?? ''
+  expect(wave).toMatch(/<svg data-testid="widget-wave"/)
+  expect(wave.match(/<rect /g)).toHaveLength(5)
   expect(sample).not.toContain('non-scaling-stroke')
   expect(sample).toContain('data-testid="logo"')
   expect(sample).toContain('widget-time')

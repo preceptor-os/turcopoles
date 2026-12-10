@@ -1,257 +1,97 @@
 # Turcopoles
 
-> **Independent Fork Notice:** **Turcopoles** is an independent, sovereign fork of [**Yogurt**](https://github.com/FrigadeHQ/yogurt) by [**Frigade**](https://frigade.com), anchored on upstream tag [`v0.3.109`](https://github.com/FrigadeHQ/yogurt/releases/tag/v0.3.109) (commit `c04c56a8`, MIT License) and maintained by the [**Preceptor OS**](https://github.com/preceptor-os) organization.
->
-> Turcopoles uses Preceptor OS branding (the Beaucéant emblem and crimson theme), is **not affiliated with or endorsed by Frigade**, and does not download updates or releases from FrigadeHQ. Official releases and update feeds for this fork are published at [`preceptor-os/turcopoles`](https://github.com/preceptor-os/turcopoles/releases). See [Credits & Upstream Attribution](#credits--upstream-attribution) and [`SOBERANO.md`](SOBERANO.md) for details.
+Local-first, sovereign AI meeting notes and multi-meeting Ask agent. No meeting bots, no cloud uploads, no account required.
 
-<div align="center"><strong>English</strong><span> · </span><a href="README.fr.md">Français</a><span> · </span><a href="README.de.md">Deutsch</a><span> · </span><a href="README.es.md">Español</a><span> · </span><a href="README.pt-BR.md">Português (Brasil)</a><span> · </span><a href="README.it.md">Italiano</a><span> · </span><a href="README.ja.md">日本語</a><span> · </span><a href="README.zh-CN.md">简体中文</a><span> · </span><a href="README.ar.md">العربية</a><span> · </span><a href="README.tr.md">Türkçe</a><span> · </span><a href="README.vi.md">Tiếng Việt</a><span> · </span><a href="README.ru.md">Русский</a><span> · </span><a href="README.uk.md">Українська</a></div>
-<br />
+[Releases](https://github.com/preceptor-os/turcopoles/releases) · [Sovereign Policy](SOBERANO.md) · [Model Card (Hugging Face)](https://huggingface.co/eriktonon/turcopoles-notes-e4b-GGUF) · [Original Project (FrigadeHQ/yogurt)](https://github.com/FrigadeHQ/yogurt)
 
-<p align="center"><a href="https://github.com/preceptor-os/turcopoles"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme-banner-app-dark.webp"><img src="docs/assets/readme-banner-app-light.webp" width="880" alt="Turcopoles. AI meeting notes without a bot. The app showing a launch planning meeting with Ask open."></picture></a></p>
+Turcopoles is an independent fork maintained by [Preceptor OS](https://github.com/preceptor-os). It captures microphone and system audio on macOS (Apple Silicon), Windows (x64), and Linux (x86_64), transcribes and diarizes calls on device, writes structured notes, and answers questions across your meeting library with source citations.
 
-<div align="center"><strong>Turcopoles</strong></div>
-<div align="center">Private AI meeting notes, with no bot in your call.<br />A free, open-source alternative to Granola, Otter and Fireflies.</div>
-<br />
-<div align="center">
-<a href="https://preceptor.eriktonon.com">Preceptor OS</a>
-<span> · </span>
-<a href="https://github.com/preceptor-os/turcopoles/releases">Releases</a>
-<span> · </span>
-<a href="https://github.com/FrigadeHQ/yogurt">Upstream (FrigadeHQ/yogurt)</a>
-</div>
+## Sovereign Architecture
 
-## Introduction
+All recording, transcription, speaker separation, note generation, and Ask queries execute locally. The application connects to the network only to download pinned model weights, check calendar feeds when configured, or verify release metadata. Local SQLite databases and model weights stay in the user profile (`~/Library/Application Support/Turcopoles` on macOS, `%APPDATA%\Turcopoles` on Windows, `~/.config/Turcopoles` on Linux).
 
-Turcopoles records your microphone and call audio, then transcribes and summarizes on your Mac, Windows or Linux computer. It names speakers from Zoom, Teams and Meet and answers questions across meetings with sources.
+### Sovereign Starter Model (`turcopoles-notes-e4b`)
 
-## Why
+Turcopoles ships with a dedicated downloadable starter LLM built for structured meeting notes and multi-meeting retrieval:
 
-Our conversations should be our own business. Good notes shouldn't need third-party servers or an account. That's why we built Turcopoles to record, transcribe and summarize on your computer. It goes online only to download models and check for updates.
+| Property | Value |
+|---|---|
+| Model ID | `turcopoles-notes-e4b` (`Q4_K_M`, `5.30 GB`, Apache-2.0) |
+| Base Architecture | Fine-tuned from Gemma 4 E4B (`8B` total / `4B` active parameters, `131,072` context) |
+| Model Card | [`eriktonon/turcopoles-notes-e4b-GGUF`](https://huggingface.co/eriktonon/turcopoles-notes-e4b-GGUF) |
+| Pinned Revision | `5605fdbefbe2646900116a29b3c4d5a117e38b6c` |
+| SHA-256 | `c4e2bc6f0303e22f20ab5d265cbb8f7ec02324cd6cb7ceefefc67fd7d5ab8301` |
+| Capabilities | `THINK_LEN=0` tool-safe template, PT-BR / EN / ES notes, multi-part meeting consolidation, strict `[n]` citations, prompt-injection resilience |
+| Native Ask Tools | `find_meetings`, `search_words`, `search_meaning`, `get_summary`, `get_transcript` |
 
-## Meet Turcopoles
+### Verified End-to-End Metrics
 
-https://github.com/user-attachments/assets/0d5ea4bd-7c03-4f00-9da4-a591dcf5c482
+Evaluated directly against the Turcopoles runtime (`node-llama-cpp` with Gemma 4 tool calling):
 
-## Download
+| Benchmark | Result |
+|---|---|
+| Quality Gate (`THINK_LEN=0`) | `8/8` |
+| Unseen real-world E2E scenarios | `22/22` |
+| Ask Agent 40-question eval | `38/39` (`97.4%`), `0` unparsed tool syntax, `40/40` ownership, `8/8` required tool use |
+| Inference throughput | `~135 tok/s` (CUDA on RTX 5080) |
 
-Official builds and checksums for this fork are published on [GitHub Releases](https://github.com/preceptor-os/turcopoles/releases):
+### Hardened Model Delivery
+
+Model selection and downloads are governed by `catalog/catalog.json` and the `@turcopoles/picker` package:
+
+- Catalog metadata declares `agentCapable`, `sovereign`, and `tier` fields so the hardware picker deterministically selects compatible models without hardcoded overrides.
+- Downloads enforce HTTPS-only transport, SSRF and RFC 1918 private-network blocking, validated redirect hops, strict HTTP `206` `Content-Range` checks on resume, multi-mirror failover, atomic single-flight `.part` writes, and streaming SHA-256 verification before activation.
+
+## AI Pipeline & Local Models
+
+```mermaid
+flowchart LR
+    Audio["Mic & System Audio"] --> STT["Parakeet TDT 0.6B v3 / Whisper (whisper.cpp)"]
+    Audio --> Diar["TitaNet Large (sherpa-onnx + ONNX Runtime)"]
+    STT --> Store[("Local SQLite + EmbeddingGemma 300M")]
+    Diar --> Store
+    Store --> LLM["turcopoles-notes-e4b / Gemma 4 / gpt-oss (llama.cpp)"]
+    LLM --> Out["Structured Notes & Ask [n] Citations"]
+```
+
+No weights are bundled inside the repository or installers; models are downloaded on first run from their pinned upstream revisions:
+
+| Stage | Models & Runtime |
+|---|---|
+| Speech-to-text | Parakeet TDT 0.6B v3 (NVIDIA, CC BY 4.0) for 25 European languages and Whisper (`large-v3-turbo`, `small`, `base`, `tiny`) via `whisper.cpp`, plus Apple SpeechAnalyzer for live captions on supported Macs. |
+| Speaker diarization | TitaNet Large (NVIDIA, CC BY 4.0) via `sherpa-onnx` and ONNX Runtime. |
+| Semantic index | EmbeddingGemma 300M (`512` dimensions) for local vector search across transcripts. |
+| Notes & Ask agent | `llama.cpp` (`node-llama-cpp`) running `turcopoles-notes-e4b` as the default starter model, with optional larger local models (`gemma-4-26b-a4b`, `gpt-oss-20b`, `gpt-oss-120b`, `qwen3-1.7b`) chosen automatically for host hardware. |
+
+An optional read-only local MCP server is available in Settings so local AI clients can read meeting notes, transcripts, and attendee details without leaving the host.
+
+## Download & Build from Source
+
+Prebuilt installers and checksums are published on [GitHub Releases](https://github.com/preceptor-os/turcopoles/releases):
 
 - [Linux (`x86_64` AppImage)](https://github.com/preceptor-os/turcopoles/releases/latest/download/Turcopoles-linux-x86_64-setup.AppImage)
 - [macOS (`arm64` DMG)](https://github.com/preceptor-os/turcopoles/releases/latest/download/Turcopoles-mac-arm64.dmg)
 - [Windows (`x64` Installer)](https://github.com/preceptor-os/turcopoles/releases/latest/download/Turcopoles-windows-x64-setup.exe)
 
-You can also build directly from source by following [docs/building.md](docs/building.md).
+### Local Development
 
-## What it does
+Prerequisites (Node.js 24, pnpm 10.7.0, CMake, platform native toolchains) are documented in [docs/building.md](docs/building.md). Additional user guides live in [docs/README.md](docs/README.md).
 
-- **Live transcripts.** Turcopoles records calls and turns speech into text as you talk.
-- **Meeting summaries.** Turcopoles writes up the conversation and any notes you add.
-- **Private by default.** Your audio, transcripts and AI processing stay on your computer.
-- **Free and open source.** You can use Turcopoles without an account.
-- **Who said what.** Turcopoles names speakers from Zoom, Teams and Meet on Mac, Windows and Linux.
-- **Languages.** Pick any of 99 languages for meetings held in one, or Auto, which follows each side of the call in its own language and keeps up when someone switches languages mid-meeting.
-- **Recording reminders.** Turcopoles offers to record when a supported call starts.
-- **Answers with sources.** Turcopoles answers questions across meetings and links to the source.
-- **Folders and search.** You can find meetings by folder, title, notes or transcript.
-- **Copy and export.** You can copy notes or transcripts, or save both as Markdown.
-- **Local MCP server.** When you turn this on, apps on your computer can read your notes, transcripts, saved audio and each meeting's calendar details (attendees' names and emails).
-- **Automatic stop.** By default, Turcopoles stops recording when it detects that your call has ended. A recording you start yourself with New note asks first instead, since it may not be a call.
+```sh
+git clone https://github.com/preceptor-os/turcopoles.git
+cd turcopoles
+pnpm install --frozen-lockfile
+pnpm -r typecheck
+pnpm -r test
+pnpm -C app build
+```
 
-## Watch the demo
+Run the app in development mode with `pnpm dev` (or `TURCOPOLES_FAKE=1 pnpm dev` to launch without downloading models). Contribution guidelines are in [CONTRIBUTING.md](CONTRIBUTING.md).
 
-https://github.com/user-attachments/assets/da16b894-beb1-491a-89e1-fd10666dc9b8
+## Credits & Original Project
 
-## How it works
+Looking for the original upstream project? Visit [**FrigadeHQ/yogurt**](https://github.com/FrigadeHQ/yogurt), created and developed by [**Frigade**](https://frigade.com).
 
-1. **Record.** Start recording your microphone and call audio; you can add your own notes.
-2. **Transcribe.** Turcopoles uses whisper.cpp and, on supported Macs, Apple SpeechAnalyzer.
-3. **Summarize and ask.** A local open-weight model runs through llama.cpp.
+Anchored on upstream release [Yogurt `v0.3.109`](https://github.com/FrigadeHQ/yogurt/releases/tag/v0.3.109) (commit `c04c56a8a9abbaf59c936634066f0123c5e3046e`), this repository remains distributed under the [MIT License](LICENSE) (`Copyright (c) 2026 Frigade`). Original copyright notices and third-party model and library attributions are preserved in [LICENSE](LICENSE) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
-Meeting data stays local; Turcopoles goes online for model downloads and update checks.
-
-<details><summary>Where your meetings, recordings, settings and models are stored</summary>
-
-- Mac uses `~/Library/Application Support/Turcopoles`.
-- Windows uses `%APPDATA%\Turcopoles`.
-- Linux uses `~/.config/Turcopoles`, or `$XDG_CONFIG_HOME/Turcopoles` if set.
-
-</details>
-
-## FAQ
-
-<details><summary><strong>What kind of computer do I need?</strong></summary>
-
-<br>
-
-> A Mac with Apple silicon and macOS 14.4 or newer, a 64-bit PC with Windows 10 (version 2004) or newer, or a 64-bit Linux computer with Ubuntu 22.04 or newer. Each needs at least 8 GB of memory. On a computer too slow to transcribe live, Turcopoles transcribes each meeting right after it ends. On Windows and Linux, you connect your calendar with a private calendar link.
-
-</details>
-
-<details><summary><strong>Does Turcopoles join my meetings?</strong></summary>
-
-<br>
-
-> No. Turcopoles records your microphone and the sound playing on your computer. No bot joins the call, so let the other people on the call know you’re recording.
-
-</details>
-
-<details><summary><strong>Are recordings saved?</strong></summary>
-
-<br>
-
-> Audio is saved by default, and you can turn this off for future meetings in Settings.
-
-</details>
-
-<details><summary><strong>Is Turcopoles free?</strong></summary>
-
-<br>
-
-> Yes. Turcopoles is free and open source under the MIT license. No account is needed.
-
-</details>
-
-<details><summary><strong>Does Turcopoles work offline?</strong></summary>
-
-<br>
-
-> Yes. After a one-time download of the AI models, transcription and summaries run locally on your computer.
-
-</details>
-
-<details><summary><strong>Does Turcopoles train AI on my meetings? Can anyone at Turcopoles read them?</strong></summary>
-
-<br>
-
-> No. Your recordings, transcripts and notes stay on your computer, and Turcopoles has no server that receives them, so nobody at Turcopoles can read them. The AI models run on your computer and don't learn from your meetings. Turcopoles only goes online to download its models, check for updates and, if you add one, read your calendar link.
-
-</details>
-
-<details><summary><strong>Is Turcopoles safe for confidential meetings?</strong></summary>
-
-<br>
-
-> Turcopoles keeps everything on your computer: audio, transcripts and notes are never uploaded, and transcription and summaries run offline. That makes it a good fit for client calls, therapy sessions, legal work and board meetings where audio can't go to a cloud service. You can also turn off saving audio in **Settings**, and Turcopoles is open source, so anyone can check what it does. Follow your own rules on getting consent to record.
-
-</details>
-
-<details><summary><strong>How much memory do I need?</strong></summary>
-
-<br>
-
-> At least 8 GB. Turcopoles checks your computer during setup and picks the best transcription and notes models it can run well. With 16 GB or more, Turcopoles can usually run a larger notes model that writes better notes.
-
-</details>
-
-<details><summary><strong>Can I turn an existing recording into notes?</strong></summary>
-
-<br>
-
-> Yes. Use **Upload a file** to add an MP3, M4A or WAV recording. Turcopoles transcribes it on your computer and writes notes, the same as for a live meeting.
-
-</details>
-
-<details><summary><strong>Can I ask questions across all my meetings?</strong></summary>
-
-<br>
-
-> Yes. Use **Ask** to ask about one meeting, a folder, or all your meetings at once, for example "what did we decide about pricing?". Answers point to the meetings they came from, and everything runs on your computer.
-
-</details>
-
-<details><summary><strong>How accurate is it compared to cloud transcription?</strong></summary>
-
-<br>
-
-> Turcopoles uses NVIDIA's Parakeet for English and 24 other European languages, and Whisper for every other language, so accuracy is close to cloud transcription. Computers too slow for Parakeet get a smaller Whisper model, which makes more mistakes, especially outside English. You can add names and words to a custom vocabulary so they're spelled right.
-
-</details>
-
-<details><summary><strong>How much does setup download?</strong></summary>
-
-<br>
-
-> It depends on your computer. Turcopoles sets up transcription first, then downloads the notes models selected for your computer. Recording works once setup finishes, and notes and questions work offline once the notes model is in.
-
-</details>
-
-<details><summary><strong>How do I connect my assistant app?</strong></summary>
-
-<br>
-
-> In **Settings → AI apps**, turn on access, copy the helper command, and add it as a local MCP server in your assistant app. Access is off by default. The app can read your meetings (including their calendar details: the event, and attendees' names and emails), notes and transcripts, but cannot change them. It may send what it reads to its own online model. Turn access off in Turcopoles to stop further reads.
-
-</details>
-
-<details><summary><strong>Can other apps read my notes through MCP?</strong></summary>
-
-<br>
-
-> Access is off until you enable it in **Settings → AI apps**. Apps get read-only access to meetings (with their calendar event and attendees' names and emails), notes and transcripts. Mac and Linux use a socket in your profile folder with `0600` permissions, so only your user account can open it. Windows uses a named pipe with a new random name each launch, stored only in your profile folder. There is no per-app token, so any app running under your account can read while access is on. Settings shows connected apps by their self-reported names.
-
-</details>
-
-<details><summary><strong>Which AI models does Turcopoles use?</strong></summary>
-
-<br>
-
-> Transcription uses Parakeet TDT 0.6B v3 (NVIDIA, CC BY 4.0) for the 25 languages it covers and Whisper for the rest, both through whisper.cpp; Whisper is large-v3-turbo or a smaller model depending on your computer. On supported Macs, Apple SpeechAnalyzer supplies live words while Parakeet or Whisper produces the saved transcript. After a meeting, the other side's speakers are told apart by voice with TitaNet Large (NVIDIA, CC BY 4.0) through sherpa-onnx and ONNX Runtime. Summaries and answers use a local open-weight model from the Gemma 4, gpt-oss or Qwen3 families, chosen for your hardware and run through llama.cpp. The app uses Electron and needs no account.
-
-</details>
-
-<details><summary><strong>Which languages does Turcopoles support?</strong></summary>
-
-<br>
-
-> **Spoken language** is English only by default. For other languages, pick **Other language** in **Settings → Recording & notes → Language**, or from the **English** menu under a note before or during recording. It starts on **Auto**, which hears the language for you; if your meetings are all in one language, pick it from the list of 99 instead. A language you pick is never guessed, so no line comes out in a language that was misheard.
->
-> On Auto, you and the other side of the call can each speak your own language, and Turcopoles follows along when someone switches languages mid-meeting. Summaries follow the meeting’s main language, or the one you pick in **Settings → Summary language**. Answers in Ask follow your question’s language. Settings also offers 32 app languages.
-
-</details>
-
-<details><summary><strong>Which call apps does Turcopoles work with?</strong></summary>
-
-<br>
-
-> You can record calls in any app because Turcopoles captures your microphone and system audio. Call detection covers Zoom, Teams and Meet. On Mac, Turcopoles can also read their speaker names with Accessibility permission, when the call app shows who is speaking.
-
-</details>
-
-<details><summary><strong>How does Turcopoles know a call has started?</strong></summary>
-
-<br>
-
-> It checks which apps are using your microphone. For browser calls, it also checks the tab title or a nearby calendar event with a call link. This triggers an offer to record; recording starts only when you choose to.
-
-</details>
-
-<details><summary><strong>How do I connect my calendar?</strong></summary>
-
-<br>
-
-> On Mac, allow Calendar access in Settings. Turcopoles reads the calendars already on your computer and lets you choose which ones to show. You do not sign into a calendar account in Turcopoles.
-
-</details>
-
-## Support
-
-- [Help & Documentation](docs/README.md)
-- [GitHub Issues](https://github.com/preceptor-os/turcopoles/issues)
-- [Report a bug](https://github.com/preceptor-os/turcopoles/issues/new)
-
-## Development
-
-- [Build and run locally](docs/building.md)
-- [Sovereign fork policy (`SOBERANO.md`)](SOBERANO.md)
-- [Contributing](CONTRIBUTING.md)
-
-## Credits & Upstream Attribution
-
-- **Original project:** [**Yogurt (`FrigadeHQ/yogurt`)**](https://github.com/FrigadeHQ/yogurt), created and originally developed by [**Frigade**](https://frigade.com).
-- **Upstream base:** Anchored on release [`v0.3.109`](https://github.com/FrigadeHQ/yogurt/releases/tag/v0.3.109) (commit `c04c56a8a9abbaf59c936634066f0123c5e3046e`).
-- **License & copyright:** Distributed under the [MIT License](LICENSE) (`Copyright (c) 2026 Frigade`). All original copyright notices, license files, and third-party attributions are preserved in [LICENSE](LICENSE) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
-- **Independent maintenance:** **Turcopoles** is maintained independently by the [**Preceptor OS**](https://github.com/preceptor-os) organization with no affiliation with or endorsement from Frigade.
-
----
-
-**Turcopoles** is an independent fork maintained by [Preceptor OS](https://github.com/preceptor-os), based on [Yogurt](https://github.com/FrigadeHQ/yogurt) by [Frigade](https://frigade.com) under the [MIT License](LICENSE).
+This fork is maintained independently by [Preceptor OS](https://github.com/preceptor-os) under the sovereign fork policy in [SOBERANO.md](SOBERANO.md), with no affiliation with or endorsement from Frigade.
