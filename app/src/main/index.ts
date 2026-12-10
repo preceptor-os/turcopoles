@@ -39,7 +39,7 @@ import bundledCatalog from '../../../catalog/catalog.json'
 import licenses from '../../../catalog/licenses.json'
 import { loadCatalog } from './catalog'
 import { readSysInfo, toHardware, type GpuProbe } from './hardware'
-import { downloadDeps } from './downloader'
+import { downloadDeps, fileNameFor } from './downloader'
 import { proxyAwareFetch, proxySwitches } from './proxyFetch'
 import { wavOf } from './fakeCapture'
 import { askFakeNotifications, chatMeetings, fakeAccess, fakeDownloadDeps, fakeHardware, fakeHelper, fakeNow, installFakeHooks, manyMeetings, mediaCalls, waitForFakeAudioMetadata } from './fake'
@@ -911,7 +911,8 @@ app.whenReady().then(() => {
   const queue = createQueue({ recording: () => !!activeMeeting(), smallMac, idleMs: memory.idleMs, backlogMs: transcriptionBacklogMs, onIdle: async () => { await Promise.all([model.unload().catch(e => console.error('letting the notes model go failed', e)), embedder.unload()]) }, modelReady: () => !!setup.notesPath() })
   // set once the voice model exists, further down
   let voiceActivity: (() => { file: string; inUse: boolean; fraction?: number } | undefined) | undefined
-  const modelStorage = createModelStorage({ dir: modelsFolder(), catalog: loadCatalog({ bundled: bundledCatalog, licenses }),
+  const catalog = loadCatalog({ bundled: bundledCatalog, licenses })
+  const modelStorage = createModelStorage({ dir: modelsFolder(), catalog,
     activity: () => {
       const activity = setup.modelActivity(), voice = voiceActivity?.()
       // the voice model counts as in use while Tell speakers apart is on, and as downloading while it is fetched
@@ -1114,7 +1115,7 @@ app.whenReady().then(() => {
     betaEnabled: () => true,
     locale: () => app.getSystemLocale(),
     // test mode's stand-in model makes no tool calls: it answers the one-shot way
-    agentEnabled: () => !isFake() && agentEnabled(true, bundledCatalog.models.find(m => m.builds.some(b => basename(setup.notesPath() ?? '') === b.url.split('/').pop()))?.id),
+    agentEnabled: () => !isFake() && agentEnabled(true, catalog.models.find(m => m.builds.some(b => fileNameFor(b.url) === basename(setup.notesPath() ?? '')))?.id, catalog),
     store, library, indexer, embedder, queue, model,
     send: (v) => {
       win?.webContents.send('conversations:changed', v)

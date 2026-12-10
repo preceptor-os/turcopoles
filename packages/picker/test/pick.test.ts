@@ -131,6 +131,24 @@ describe('pick', () => {
   it('starter is the smallest starter model that fits', () => {
     expect(id(pick(machines.m1max32, models).starter)).toBe('gemma-4-e4b')
   })
+  it('starter prefers a sovereign starter model over a smaller non-sovereign starter', () => {
+    const sovereignE4b = {
+      ...models[2],
+      id: 'turcopoles-notes-e4b',
+      starter: true,
+      sovereign: true,
+      tier: 'starter' as const,
+      builds: [{ ...models[2].builds[0], sizeGB: 5.5 }],
+    }
+    expect(id(pick(machines.m1max32, [...models, sovereignE4b]).starter)).toBe('turcopoles-notes-e4b')
+    // Among multiple sovereign starter models, the smaller one still wins
+    const smallerSovereign = {
+      ...sovereignE4b,
+      id: 'turcopoles-notes-e4b-small',
+      builds: [{ ...sovereignE4b.builds[0], sizeGB: 4.8 }],
+    }
+    expect(id(pick(machines.m1max32, [...models, sovereignE4b, smallerSovereign]).starter)).toBe('turcopoles-notes-e4b-small')
+  })
   it('faster alternative is meaningfully faster than recommended', () => {
     const r = pick(machines.m4max128, models)
     expect(r.faster).toBeDefined()

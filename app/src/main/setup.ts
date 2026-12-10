@@ -95,9 +95,16 @@ export function friendly(err: unknown): string {
 }
 
 /** One file to fetch: where it goes inside the models folder, and how big it is (for the progress bar) */
-type Item = { url: string; sha256: string; bytes: number; dir: string; fileName: string }
+type Item = { url: string; mirrors?: string[]; sha256: string; bytes: number; dir: string; fileName: string }
 
-const llmItem = (dir: string, c: Choice): Item => ({ url: c.build.url, sha256: c.build.sha256, bytes: c.build.sizeGB * 1e9, dir, fileName: fileNameFor(c.build.url) })
+const llmItem = (dir: string, c: Choice): Item => ({
+  url: c.build.url,
+  ...(c.build.mirrors?.length ? { mirrors: c.build.mirrors } : {}),
+  sha256: c.build.sha256,
+  bytes: c.build.sizeGB * 1e9,
+  dir,
+  fileName: fileNameFor(c.build.url),
+})
 
 export class SetupController {
   private _state: SetupState = { phase: 'checking', fraction: 0 }
@@ -674,7 +681,7 @@ export class SetupController {
       for (let attempt = 0; ; attempt++) {
         try {
           signal?.throwIfAborted()
-          return await ensureFile({ url: i.url, sha256: this.sha(i), sizeGB: i.bytes / 1e9, dir: i.dir, fileName: i.fileName, onProgress: progress, signal }, this.deps.download)
+          return await ensureFile({ url: i.url, ...(i.mirrors?.length ? { mirrors: i.mirrors } : {}), sha256: this.sha(i), sizeGB: i.bytes / 1e9, dir: i.dir, fileName: i.fileName, onProgress: progress, signal }, this.deps.download)
         } catch (err) {
           signal?.throwIfAborted()
           if (err instanceof DiskSpaceError || err instanceof ChecksumError || attempt >= delays.length) throw err

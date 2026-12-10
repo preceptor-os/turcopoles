@@ -98,6 +98,8 @@ it.each([
   { name: 'Gemma 4 26B A4B It' },
   { name: 'google_gemma-4-26B-A4B-it-IQ2_XXS' },
   { name: 'Hf', base_model: { count: 1, 0: { name: 'Gemma 4 26B A4B It' } } },
+  { name: 'turcopoles-notes-12b' },
+  { name: 'turcopoles-notes-26b-a4b' },
   {},
 ])('preserves the established large-model rendering bytes for %j', general => {
   const wrapper = new GemmaTools(general)
@@ -122,6 +124,10 @@ it.each<Pick<GgufMetadataGeneral, 'name' | 'basename' | 'repo_url' | 'base_model
   { basename: 'gemma-4-e4b' },
   { repo_url: 'https://huggingface.co/google/gemma-4-E4B-it' },
   { base_model: { count: 1, 0: { repo_url: 'https://huggingface.co/google/gemma-4-E4B-it' } } },
+  { name: 'turcopoles-notes-e4b' },
+  { name: 'Turcopoles Notes E4B' },
+  { basename: 'turcopoles-notes-e4b' },
+  { repo_url: 'https://huggingface.co/eriktonon/turcopoles-notes-e4b-GGUF' },
 ])('omits only synthetic thought priming for E4B identity %j', general => {
   const wrapper = new GemmaTools(general), primed = new GemmaTools()
   const thought = '<|channel>thought\n<channel|>'

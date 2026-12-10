@@ -1,4 +1,5 @@
 import type { ChatHistoryItem, ChatModelFunctions, LlamaTextJSON } from 'node-llama-cpp'
+import type { Catalog } from '@turcopoles/picker'
 import type { LibrarySource } from '../../shared/types'
 import { recordAgentStep, type AgentMeeting, type AgentStep } from '../../shared/askAgent'
 import type { History } from './prompt'
@@ -8,8 +9,27 @@ import { citedIn, normalizeCitations, tidyAgentCitations as tidyCitations } from
 import { t, language } from '../../shared/i18n'
 import { withoutPreamble } from '../../shared/answerPreamble'
 
-const MODELS = new Set(['gemma-4-e4b', 'gemma-4-e4b-compact', 'gpt-oss-20b', 'gemma-4-26b-a4b', 'gemma-4-26b-a4b-compact', 'gpt-oss-120b'])
-export const agentEnabled = (enabled: boolean, modelId?: string): boolean => enabled && MODELS.has(modelId ?? '')
+const LEGACY_AGENT_MODELS = new Set([
+  'gemma-4-e4b',
+  'gemma-4-e4b-compact',
+  'gpt-oss-20b',
+  'gemma-4-26b-a4b',
+  'gemma-4-26b-a4b-compact',
+  'gpt-oss-120b',
+])
+
+export const agentEnabled = (
+  enabled: boolean,
+  modelId?: string,
+  catalog?: Pick<Catalog, 'models'>,
+): boolean => {
+  if (!enabled || !modelId) return false
+  if (catalog) {
+    const model = catalog.models.find((m) => m.id === modelId)
+    if (model && model.agentCapable !== undefined) return model.agentCapable
+  }
+  return LEGACY_AGENT_MODELS.has(modelId)
+}
 export const AGENT_ROUNDS = 4
 export const AGENT_MS = 60000
 export const RESULT_TOKENS = 1500

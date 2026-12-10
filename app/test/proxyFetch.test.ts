@@ -89,7 +89,10 @@ describe('model downloads through the proxy-aware fetch', () => {
       const m = /bytes=(\d+)-/.exec(req.headers.range ?? '')
       const from = m ? Number(m[1]) : 0
       if (from >= body.length) { res.writeHead(416).end(); return }
-      res.writeHead(m ? 206 : 200, { 'content-length': body.length - from })
+      res.writeHead(m ? 206 : 200, {
+        'content-length': body.length - from,
+        ...(m ? { 'content-range': `bytes ${from}-${body.length - 1}/${body.length}` } : {}),
+      })
       res.end(body.subarray(from))
     })
     await new Promise<void>((r) => server.listen(0, '127.0.0.1', r))
@@ -104,7 +107,7 @@ describe('model downloads through the proxy-aware fetch', () => {
   it('downloads, checks the sha256 and marks the file, all through the system network', async () => {
     await serve(async (url) => {
       const d = dir(); const { system, node, deps } = viaProxy(); const seen: number[] = []
-      const p = await ensureFile({ url, sha256, sizeGB: 0.00001, dir: d, onProgress: (x) => seen.push(x.fraction) }, { ...deps, freeDiskGB: async () => 500 })
+      const p = await ensureFile({ url, sha256, sizeGB: 0.00001, dir: d, allowInsecureLocal: true, onProgress: (x) => seen.push(x.fraction) }, { ...deps, freeDiskGB: async () => 500 })
       expect(readFileSync(p).equals(body)).toBe(true)
       expect(readFileSync(p + '.ok', 'utf8')).toBe(sha256)
       expect(seen.at(-1)).toBe(1)
@@ -116,7 +119,7 @@ describe('model downloads through the proxy-aware fetch', () => {
     await serve(async (url, ranges) => {
       const d = dir(); const { deps } = viaProxy()
       writeFileSync(join(d, 'f.bin.part'), body.subarray(0, 4000))
-      const p = await ensureFile({ url, sha256, sizeGB: 0.00001, dir: d }, { ...deps, freeDiskGB: async () => 500 })
+      const p = await ensureFile({ url, sha256, sizeGB: 0.00001, dir: d, allowInsecureLocal: true }, { ...deps, freeDiskGB: async () => 500 })
       expect(ranges).toEqual(['bytes=4000-'])
       expect(readFileSync(p).equals(body)).toBe(true)
     })

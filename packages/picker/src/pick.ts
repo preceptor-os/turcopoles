@@ -89,7 +89,9 @@ export function pick(hw: Hardware, models: CatalogModel[], opts: { minTokPerSec?
     ? all.filter((c) => c !== recommended && c.estTokPerSec > recommended.estTokPerSec * 1.5).sort(rank)[0]
     : undefined
 
-  const starter = fitting.filter((c) => c.model.starter).sort((a, b) => a.build.sizeGB - b.build.sizeGB)[0] ?? null
+  const starter = fitting
+    .filter((c) => c.model.starter)
+    .sort((a, b) => Number(!!b.model.sovereign) - Number(!!a.model.sovereign) || a.build.sizeGB - b.build.sizeGB)[0] ?? null
 
   const selectable = new Set([...all, ...(smarter ? [smarter] : [])].map((c) => c.model.id))
   const fittingIds = new Set(fitting.map((c) => c.model.id))
