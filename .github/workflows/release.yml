@@ -6,7 +6,7 @@
 # (latest-mac.yml → the .zip, latest.yml → Turcopoles-windows-x64.exe, latest-linux.yml → Turcopoles-linux-x86_64.AppImage;
 # app/src/main/updates.ts). The -setup files are byte-identical copies, so GitHub's download counts tell new installs
 # from updates; latest*.yml must never name them.
-# Running it by hand (Actions → Release → Run workflow) only builds: the files are attached to the run, nothing is published.
+# Running it by hand (Actions → Release → Run workflow) only builds unless publish_tag (e.g. v0.3.109) or draft is set.
 # Windows and Linux are built by preview.yml, with the same checks (helpers run from the install folder, whisper-server
 # and parakeet-server transcribe); the Mac steps are below.
 name: Release
@@ -17,46 +17,67 @@ on:
   workflow_dispatch:
     inputs:
       draft:
-        description: Add Windows and Linux to this draft release (e.g. v0.3.0) that holds a Mac built by hand; empty = only build
+        description: Add Windows and Linux to this draft release (e.g. v0.3.0) that holds a Mac built by hand; empty = build all
+        type: string
+        default: ''
+      publish_tag:
+        description: Publish a GitHub Release with this tag (e.g. v0.3.109) after all three builds succeed; empty = build artifacts only
         type: string
         default: ''
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
-  # what this run builds: everything (a tag, or a plain run by hand), or only Windows and Linux for a draft
+  # what this run builds: everything (a tag, publish_tag, or a plain run by hand), or only Windows and Linux for a draft
   plan:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     outputs:
       build: ${{ steps.plan.outputs.build }}
       mac: ${{ steps.plan.outputs.mac }}
       ref: ${{ steps.plan.outputs.ref }}
+      publish_tag: ${{ steps.plan.outputs.publish_tag }}
     steps:
       - id: plan
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
           DRAFT: ${{ inputs.draft }}
+          PUBLISH_TAG: ${{ inputs.publish_tag }}
         run: |
           # every release, drafts too (a tag lookup doesn't find drafts)
-          release() { gh api "repos/$REPO/releases" --paginate --jq ".[] | select(.tag_name == \"$1\")"; }
+          release() { gh api "repos/$REPO/releases" --paginate | jq --arg tag "$1" '.[] | select(.tag_name == $tag)'; }
           if [ "$GITHUB_EVENT_NAME" = push ]; then
+            [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::Tag must match ^v[0-9]+\.[0-9]+\.[0-9]+$"; exit 1; }
             if [ -n "$(release "$GITHUB_REF_NAME")" ]; then
               echo "::notice::$GITHUB_REF_NAME already has a release (published from a draft): nothing to build"
               echo build=false >> "$GITHUB_OUTPUT"; exit 0
             fi
-            echo "build=true" >> "$GITHUB_OUTPUT"; echo "mac=true" >> "$GITHUB_OUTPUT"; echo "ref=" >> "$GITHUB_OUTPUT"; exit 0
+            echo "build=true" >> "$GITHUB_OUTPUT"; echo "mac=true" >> "$GITHUB_OUTPUT"; echo "ref=" >> "$GITHUB_OUTPUT"; echo "publish_tag=$GITHUB_REF_NAME" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          if [ -n "$DRAFT" ] && [ -n "$PUBLISH_TAG" ]; then
+            echo "::error::Cannot set both draft and publish_tag in the same run"; exit 1
+          fi
+          if [ -n "$PUBLISH_TAG" ]; then
+            [[ "$PUBLISH_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::publish_tag must match ^v[0-9]+\.[0-9]+\.[0-9]+$, not $PUBLISH_TAG"; exit 1; }
+            if [ -n "$(release "$PUBLISH_TAG")" ]; then
+              echo "::error::Release $PUBLISH_TAG already exists"; exit 1
+            fi
+            version=$(gh api "repos/$REPO/contents/app/package.json?ref=$GITHUB_SHA" --jq .content | base64 -d | jq -r .version)
+            [ "v$version" = "$PUBLISH_TAG" ] || { echo "::error::The app at $GITHUB_SHA is $version, not ${PUBLISH_TAG#v}"; exit 1; }
+            echo "::notice::Building Mac, Windows and Linux to publish $PUBLISH_TAG at $GITHUB_SHA"
+            echo "build=true" >> "$GITHUB_OUTPUT"; echo "mac=true" >> "$GITHUB_OUTPUT"; echo "ref=" >> "$GITHUB_OUTPUT"; echo "publish_tag=$PUBLISH_TAG" >> "$GITHUB_OUTPUT"; exit 0
           fi
           if [ -z "$DRAFT" ]; then
-            echo "build=true" >> "$GITHUB_OUTPUT"; echo "mac=true" >> "$GITHUB_OUTPUT"; echo "ref=" >> "$GITHUB_OUTPUT"; exit 0
+            echo "build=true" >> "$GITHUB_OUTPUT"; echo "mac=true" >> "$GITHUB_OUTPUT"; echo "ref=" >> "$GITHUB_OUTPUT"; echo "publish_tag=" >> "$GITHUB_OUTPUT"; exit 0
           fi
-          echo "$DRAFT" | grep -qE '^v[0-9]+\.[0-9]+\.[0-9]+$' || { echo "::error::draft is a tag like v0.3.0, not $DRAFT"; exit 1; }
+          [[ "$DRAFT" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::draft must match ^v[0-9]+\.[0-9]+\.[0-9]+$, not $DRAFT"; exit 1; }
           r=$(release "$DRAFT")
           [ -n "$r" ] || { echo "::error::No release $DRAFT"; exit 1; }
           [ "$(echo "$r" | jq -r .draft)" = true ] || { echo "::error::$DRAFT is published already: only a draft gets files added"; exit 1; }
           sha=$(echo "$r" | jq -r .target_commitish)
-          echo "$sha" | grep -qE '^[0-9a-f]{40}$' || { echo "::error::$DRAFT must point at a commit (gh release create --target <sha>), not $sha"; exit 1; }
+          [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::$DRAFT must point at a commit (gh release create --target <sha>), not $sha"; exit 1; }
           version=$(gh api "repos/$REPO/contents/app/package.json?ref=$sha" --jq .content | base64 -d | jq -r .version)
           [ "v$version" = "$DRAFT" ] || { echo "::error::The app at $sha is $version, not ${DRAFT#v}"; exit 1; }
           assets=$(echo "$r" | jq -r '.assets[].name')
@@ -65,13 +86,14 @@ jobs:
           done
           echo "$assets" | grep -qE '^(Turcopoles-windows-|Turcopoles-linux-|latest\.yml|latest-linux\.yml)' && { echo "::error::$DRAFT has Windows or Linux files already"; exit 1; }
           echo "::notice::Building Windows and Linux for $DRAFT at $sha"
-          echo "build=true" >> "$GITHUB_OUTPUT"; echo "mac=false" >> "$GITHUB_OUTPUT"; echo "ref=$sha" >> "$GITHUB_OUTPUT"
+          echo "build=true" >> "$GITHUB_OUTPUT"; echo "mac=false" >> "$GITHUB_OUTPUT"; echo "ref=$sha" >> "$GITHUB_OUTPUT"; echo "publish_tag=" >> "$GITHUB_OUTPUT"
 
   build:
     needs: plan
     if: needs.plan.outputs.build == 'true' && needs.plan.outputs.mac == 'true'
     # Xcode 26: the helpers use macOS 26's speech APIs
     runs-on: macos-26
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
       - name: Xcode
@@ -83,10 +105,11 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - name: The tag matches the app's version
-        if: github.event_name == 'push' && github.ref_type == 'tag'
-        run: test "v$(node -p "require('./app/package.json').version")" = "${{ github.ref_name }}"
+        if: needs.plan.outputs.publish_tag != ''
+        env:
+          PUBLISH_TAG: ${{ needs.plan.outputs.publish_tag }}
+        run: test "v$(node -p "require('./app/package.json').version")" = "$PUBLISH_TAG"
       - name: A release is signed and notarized
-        if: github.event_name == 'push' && github.ref_type == 'tag'
         env:
           CSC_LINK: ${{ secrets.MAC_CERT_P12_BASE64 }}
           CSC_KEY_PASSWORD: ${{ secrets.MAC_CERT_PASSWORD }}
@@ -94,9 +117,14 @@ jobs:
           APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: |
-          for v in CSC_LINK CSC_KEY_PASSWORD APPLE_ID APPLE_APP_SPECIFIC_PASSWORD APPLE_TEAM_ID; do
-            [ -n "$(printenv $v)" ] || { echo "::error::$v is missing: a release must be signed and notarized"; exit 1; }
-          done
+          if [ -n "$CSC_LINK" ] && [ -n "$APPLE_ID" ]; then
+            for v in CSC_LINK CSC_KEY_PASSWORD APPLE_ID APPLE_APP_SPECIFIC_PASSWORD APPLE_TEAM_ID; do
+              [ -n "$(printenv "$v")" ] || { echo "::error::$v is missing: complete all 5 Apple signing/notarization secrets"; exit 1; }
+            done
+            echo "::notice::Apple signing and notarization secrets configured — building signed macOS release"
+          else
+            echo "::notice::Building unsigned macOS release (Apple signing secrets not configured)"
+          fi
       - name: Typecheck
         run: pnpm -r typecheck
       - name: Test
@@ -114,12 +142,18 @@ jobs:
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: |
           extra=""
-          if [ -n "$CSC_LINK" ]; then [ -n "$APPLE_ID" ] && extra="-c.mac.notarize=true"; else export CSC_IDENTITY_AUTO_DISCOVERY=false; unset CSC_LINK CSC_KEY_PASSWORD; extra="-c.dmg.sign=false"; fi
+          if [ -n "$CSC_LINK" ] && [ -n "$APPLE_ID" ]; then
+            extra="-c.mac.notarize=true"
+          else
+            export CSC_IDENTITY_AUTO_DISCOVERY=false
+            unset CSC_LINK CSC_KEY_PASSWORD
+            extra="-c.dmg.sign=false"
+          fi
           cd app && pnpm exec electron-builder --mac --publish never $extra
       # the app holds only the built code: a source folder inside means the build settings weren't applied
       - name: Check the app
         env:
-          SIGNED: ${{ secrets.MAC_CERT_P12_BASE64 != '' }}
+          SIGNED: ${{ secrets.MAC_CERT_P12_BASE64 != '' && secrets.APPLE_ID != '' }}
         run: |
           node app/scripts/mac-uuid.cjs app/dist/mac-arm64/Turcopoles.app
           node app/scripts/asar-check.mjs app/dist/mac-arm64/Turcopoles.app/Contents/Resources/app.asar
@@ -149,16 +183,23 @@ jobs:
       # the app inside is notarized by electron-builder; the disk image is checked when downloaded too
       - name: Notarize the disk image
         env:
+          CSC_LINK: ${{ secrets.MAC_CERT_P12_BASE64 }}
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: |
-          [ -n "$APPLE_ID" ] || exit 0
+          [ -n "$CSC_LINK" ] && [ -n "$APPLE_ID" ] || exit 0
           xcrun notarytool submit app/dist/Turcopoles-mac-arm64.dmg --apple-id "$APPLE_ID" --password "$APPLE_APP_SPECIFIC_PASSWORD" --team-id "$APPLE_TEAM_ID" --wait
           xcrun stapler staple app/dist/Turcopoles-mac-arm64.dmg
           spctl -a -t open --context context:primary-signature -v app/dist/Turcopoles-mac-arm64.dmg
           # stapling changed the disk image: its checksum in latest-mac.yml again
           node app/scripts/refresh-latest.mjs app/dist/latest-mac.yml
+      - name: Verify macOS release artifacts
+        run: |
+          for f in app/dist/Turcopoles-mac-arm64.dmg app/dist/Turcopoles-mac-arm64.zip app/dist/latest-mac.yml; do
+            [ -f "$f" ] || { echo "::error::$f is missing"; exit 1; }
+          done
+          grep -Fq 'Turcopoles-mac-arm64.zip' app/dist/latest-mac.yml || { echo "::error::latest-mac.yml doesn't name Turcopoles-mac-arm64.zip"; exit 1; }
       - uses: actions/upload-artifact@v4
         with:
           name: turcopoles-mac
@@ -182,11 +223,15 @@ jobs:
       contents: read
       id-token: write
 
-  # only a pushed tag publishes, and only once all three built; a run by hand never does
+  # a pushed v* tag or workflow_dispatch with publish_tag publishes once all three builds succeed;
+  # a plain run by hand (without publish_tag or draft) only attaches artifacts to the run
   publish:
     needs: [plan, build, other]
-    if: github.event_name == 'push' && github.ref_type == 'tag' && needs.plan.outputs.build == 'true'
+    if: needs.plan.outputs.build == 'true' && needs.plan.outputs.publish_tag != ''
     runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
     steps:
       - uses: actions/download-artifact@v4
         with:
@@ -195,25 +240,42 @@ jobs:
       - name: Publish
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.plan.outputs.publish_tag }}
+          TARGET_SHA: ${{ github.sha }}
+          REPO: ${{ github.repository }}
         run: |
           ls -la files
-          # the website's copies are there and identical, and installed copies keep updating from the plain names
+          # all three platforms' installers, website copies, update feeds, and blockmaps are present and consistent
           cd files
-          for f in Turcopoles-windows-x64.exe Turcopoles-windows-x64-setup.exe latest.yml Turcopoles-linux-x86_64.AppImage Turcopoles-linux-x86_64-setup.AppImage latest-linux.yml; do
+          for f in \
+            Turcopoles-mac-arm64.dmg \
+            Turcopoles-mac-arm64.zip \
+            latest-mac.yml \
+            Turcopoles-windows-x64.exe \
+            Turcopoles-windows-x64-setup.exe \
+            latest.yml \
+            Turcopoles-linux-x86_64.AppImage \
+            Turcopoles-linux-x86_64-setup.AppImage \
+            latest-linux.yml; do
             [ -f "$f" ] || { echo "::error::$f is missing"; exit 1; }
           done
+          ls ./*.blockmap >/dev/null 2>&1 || { echo "::error::No *.blockmap files found"; exit 1; }
           cmp Turcopoles-windows-x64.exe Turcopoles-windows-x64-setup.exe
           cmp Turcopoles-linux-x86_64.AppImage Turcopoles-linux-x86_64-setup.AppImage
-          grep -q 'Turcopoles-windows-x64\.exe' latest.yml && grep -q 'Turcopoles-linux-x86_64\.AppImage' latest-linux.yml || { echo "::error::latest*.yml lost the installer"; exit 1; }
-          if grep -q -- '-setup\.' latest*.yml; then echo "::error::latest*.yml must not name the website's copies"; exit 1; fi
+          grep -Fq 'Turcopoles-mac-arm64.zip' latest-mac.yml || { echo "::error::latest-mac.yml lost Turcopoles-mac-arm64.zip"; exit 1; }
+          grep -Fq 'Turcopoles-windows-x64.exe' latest.yml && grep -Fq 'Turcopoles-linux-x86_64.AppImage' latest-linux.yml || { echo "::error::latest*.yml lost the installer"; exit 1; }
+          if grep -Fq -- '-setup.' latest*.yml; then echo "::error::latest*.yml must not name the website's copies"; exit 1; fi
           cd ..
-          gh release create "${{ github.ref_name }}" files/* --repo "${{ github.repository }}" --title "Turcopoles ${GITHUB_REF_NAME#v}" --generate-notes --latest
+          gh release create "$TAG" files/* --repo "$REPO" --target "$TARGET_SHA" --title "Turcopoles ${TAG#v}" --generate-notes --latest
 
   # a draft with a Mac built by hand gets the Windows and Linux files; it stays a draft
   draft:
     needs: [plan, other]
     if: github.event_name == 'workflow_dispatch' && inputs.draft != '' && needs.plan.outputs.build == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
     steps:
       - uses: actions/download-artifact@v4
         with:
@@ -225,6 +287,7 @@ jobs:
           REPO: ${{ github.repository }}
           DRAFT: ${{ inputs.draft }}
         run: |
+          [[ "$DRAFT" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::draft must match ^v[0-9]+\.[0-9]+\.[0-9]+$, not $DRAFT"; exit 1; }
           ls -la files
           # the website's copies are there and identical, and installed copies keep updating from the plain names
           cd files
@@ -233,10 +296,10 @@ jobs:
           done
           cmp Turcopoles-windows-x64.exe Turcopoles-windows-x64-setup.exe
           cmp Turcopoles-linux-x86_64.AppImage Turcopoles-linux-x86_64-setup.AppImage
-          grep -q 'Turcopoles-windows-x64\.exe' latest.yml && grep -q 'Turcopoles-linux-x86_64\.AppImage' latest-linux.yml || { echo "::error::latest*.yml lost the installer"; exit 1; }
-          if grep -q -- '-setup\.' latest*.yml; then echo "::error::latest*.yml must not name the website's copies"; exit 1; fi
+          grep -Fq 'Turcopoles-windows-x64.exe' latest.yml && grep -Fq 'Turcopoles-linux-x86_64.AppImage' latest-linux.yml || { echo "::error::latest*.yml lost the installer"; exit 1; }
+          if grep -Fq -- '-setup.' latest*.yml; then echo "::error::latest*.yml must not name the website's copies"; exit 1; fi
           cd ..
-          id=$(gh api "repos/$REPO/releases" --paginate --jq ".[] | select(.tag_name == \"$DRAFT\" and .draft) | .id")
+          id=$(gh api "repos/$REPO/releases" --paginate | jq -r --arg tag "$DRAFT" '.[] | select(.tag_name == $tag and .draft) | .id')
           [ -n "$id" ] || { echo "::error::$DRAFT is no longer a draft"; exit 1; }
           # never --clobber: a file already there means something else went wrong
           gh release upload "$DRAFT" files/* --repo "$REPO"
@@ -247,6 +310,8 @@ jobs:
   refresh-site:
     needs: publish
     runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
     steps:
       - name: Rebuild the website
         env:

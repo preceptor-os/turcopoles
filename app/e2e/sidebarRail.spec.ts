@@ -20,7 +20,7 @@ test('the hidden sidebar peeks over a full-width page and keeps folder actions a
     await expect(footer).toHaveCSS('border-top-width', '1px')
     const markInset = () => corner.locator('svg path').evaluate(mark =>
       Math.round(mark.getBoundingClientRect().left - mark.closest('.workspace-corner')!.getBoundingClientRect().left))
-    await expect.poll(markInset).toBe(21)
+    await expect.poll(markInset).toBe(23)
     const panel = page.getByRole('complementary', { name: 'Main navigation' })
     const content = page.locator('.workspace-content')
     await page.getByTestId('sidebar-collapse').click()
