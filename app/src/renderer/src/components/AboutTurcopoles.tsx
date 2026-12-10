@@ -57,7 +57,13 @@ export function AboutTurcopoles() {
             <Share size={14} aria-hidden="true"/>{t('Share…')}
           </button>}
         </div>
-        <a className="workspace-button" href={projectRepository} target="_blank" rel="noopener noreferrer">
+        <a className="workspace-button" href={projectRepository} target="_blank" rel="noopener noreferrer" onClick={(event) => {
+          const open = window.turcopoles.links?.open
+          if (open) {
+            event?.preventDefault?.()
+            void open(projectRepository)
+          }
+        }}>
           <picture className="shrink-0"><source media="(prefers-color-scheme: dark)" srcSet={githubWhite}/>
             <img src={githubBlack} width={20} height={20} alt=""/></picture>{t('View on GitHub')}
         </a>
