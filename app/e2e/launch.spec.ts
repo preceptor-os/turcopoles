@@ -2,7 +2,7 @@ import { _electron as electron, expect, test } from '@playwright/test'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { MARK } from '../src/shared/logo'
+import { CROSS } from '../src/shared/logo'
 
 const main = join(import.meta.dirname, '../out/main/index.js')
 
@@ -26,9 +26,9 @@ test('@everywhere shows the Turcopoles mark at launch and on the sidebar menu bu
   try {
     const page = await app.firstWindow()
     const launch = page.getByRole('status', { name: 'Turcopoles', exact: true })
-    const launchMark = launch.locator('svg')
+    const launchMark = launch.locator('svg[role="img"]')
     await expect(launchMark).toBeVisible()
-    await expect(launchMark.locator('path')).toHaveAttribute('d', MARK)
+    await expect(launchMark.locator('path')).toHaveAttribute('d', CROSS)
     for (const colorScheme of ['light', 'dark'] as const) {
       await page.emulateMedia({ colorScheme })
       await page.screenshot({ path: info.outputPath(`brand-launch-${colorScheme}.png`) })
@@ -41,7 +41,7 @@ test('@everywhere shows the Turcopoles mark at launch and on the sidebar menu bu
     await expect(button).toBeVisible()
     const cornerMark = button.locator('svg path')
     await expect(cornerMark).toBeVisible()
-    await expect(cornerMark).toHaveAttribute('d', MARK)
+    await expect(cornerMark).toHaveAttribute('d', CROSS)
     await expect(button.locator('svg')).toHaveAttribute('width', '18')
     for (const colorScheme of ['light', 'dark'] as const) {
       await page.emulateMedia({ colorScheme })

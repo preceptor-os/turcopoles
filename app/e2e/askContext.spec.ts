@@ -291,7 +291,7 @@ test('Ask anchors context growth and retains picker results between searches', a
       await expect(scope).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
       await expect(clear).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
       await expect(scope).toHaveCSS('color', ink)
-      await expect(scope.locator('[data-icon="FileText"]')).toHaveCSS('color', dark ? 'rgb(183, 128, 255)' : 'rgb(111, 0, 255)')
+      await expect(scope.locator('[data-icon="FileText"]')).toHaveCSS('color', dark ? 'rgb(255, 138, 148)' : 'rgb(200, 29, 42)')
       await expect(scope.locator('[data-icon="ChevronDown"]')).toHaveCSS('color', muted)
       await expect(clear).toHaveCSS('color', muted)
       await clear.hover()

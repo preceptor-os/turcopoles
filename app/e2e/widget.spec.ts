@@ -72,11 +72,11 @@ test('the widget is a compact horizontal recorder with one live wave and no exte
     await expect(w.getByTestId('widget-stop')).toHaveCount(0)
     await expect(w.getByTestId('widget-resume')).toHaveCount(0)
     await expect(w.getByTestId('logo')).toBeVisible()
-    await expect(w.getByTestId('logo').locator('path')).toHaveCSS('fill', 'rgb(255, 255, 255)')
+    await expect(w.getByTestId('logo').locator('path')).toHaveCSS('fill', 'rgb(200, 29, 42)')
     for (const colorScheme of ['light', 'dark'] as const) {
       await w.emulateMedia({ colorScheme })
       // The charcoal recorder keeps the light crimson in both appearances.
-      const accent = 'rgb(183, 128, 255)'
+      const accent = 'rgb(255, 138, 148)'
       await expect(w.getByTestId('widget-wave')).toHaveCSS('color', accent)
     }
     await pill.hover()
@@ -112,12 +112,13 @@ async function captureCenteredReadout(app: ElectronApplication, pill: Locator, p
     return boxes.map(box => {
       const left = Math.floor(box.left * 2), right = Math.ceil(box.right * 2)
       const firstRow = Math.round((center - 10) * 2), lastRow = Math.round((center + 10) * 2)
-      const background = pixels.subarray(firstRow * stride + left * 4, firstRow * stride + left * 4 + 3)
+      const bgRow = Math.max(2, firstRow - 4)
+      const background = pixels.subarray(bgRow * stride + left * 4, bgRow * stride + left * 4 + 3)
       let top = Infinity, bottom = -Infinity
       for (let y = firstRow; y < lastRow; y++) {
         for (let x = left; x < right; x++) {
           const i = y * stride + x * 4
-          if (background.some((channel, c) => pixels[i + c] > channel + 8)) {
+          if (background.some((channel, c) => Math.abs(pixels[i + c] - channel) > 8)) {
             top = Math.min(top, y); bottom = Math.max(bottom, y + 1)
           }
         }
@@ -249,22 +250,21 @@ test('the header and expanded card share confirmed mute, across collapse, reload
           : name === 'off-collapsed' ? ['logo', 'widget-wave', 'widget-mic-off'] : ['logo', 'widget-wave']
         if (expanded) {
           await expect(pill).toHaveCSS('width', '340px')
-          await expect(pill.getByTestId('logo').locator('path')).toHaveCSS('fill', 'rgb(255, 255, 255)')
+          await expect(pill.getByTestId('logo').locator('path')).toHaveCSS('fill', 'rgb(200, 29, 42)')
         } else {
           await expect(pill.getByTestId('widget-time')).toHaveCSS('width', '0px')
           await expect(pill).toHaveCSS('width', name === 'off-collapsed' ? '128px' : '79px')
         }
-        await expect(pill.getByTestId('widget-wave')).toHaveCSS('color', 'rgb(183, 128, 255)')
+        await expect(pill.getByTestId('widget-wave')).toHaveCSS('color', 'rgb(255, 138, 148)')
         await expect.poll(() => pill.evaluate((el, ids) => {
           const boxes = ids.map(id => el.querySelector(`[data-testid="${id}"]`)?.getBoundingClientRect())
           if (!boxes.every((box, i) => box && (i === 0 || box.left > boxes[i - 1]!.right))) return { check: 'header order', boxes }
           if (el.getAttribute('data-open') === 'true') return null
           const pill = el.getBoundingClientRect()
           const [mark, wave, mic] = boxes
-          // Check the painted mark, not the 1px blank inset in its 20px SVG canvas.
-          const ink = el.querySelector('[data-testid="logo"] path')!.getBoundingClientRect()
-          const compact = { markWidth: mark!.width, leftInset: ink.left - pill.left, gap: wave!.left - mark!.right }
-          if (Math.abs(compact.markWidth - 20) > .5 || Math.abs(compact.leftInset - 14) > .5 || Math.abs(compact.gap - 16.5) > .5) return { check: 'compact mark', ...compact }
+          // Check the painted Beaucéant mark and its 13px inset (12px padding + 1px border) inside the pill.
+          const compact = { markWidth: mark!.width, leftInset: mark!.left - pill.left, gap: wave!.left - mark!.right }
+          if (Math.abs(compact.markWidth - 20) > .5 || Math.abs(compact.leftInset - 13) > .5 || Math.abs(compact.gap - 16.5) > .5) return { check: 'compact mark', ...compact }
           if (!mic) return Math.abs(pill.right - wave!.right - 14) <= 0.5 ? null : { check: 'right inset', inset: pill.right - wave!.right }
           const divider = el.querySelector('.widget-mic-status')?.getBoundingClientRect()
           if (!divider) return { check: 'missing mic divider' }
