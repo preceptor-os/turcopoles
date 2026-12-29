@@ -92,7 +92,7 @@ test("the first import makes a note per meeting, with Turcopoles's properties an
   assert.equal(vault.files.get("Turcopoles/Weekly sync 2026-11-10.md"), "Someone else's note");
   assert.equal(
     vault.files.get("Turcopoles/Budget review Q3 Q4 2026-11-03.md"),
-    "---\nturcopoles-id: m-budget\ndate: 2026-11-03T15:00\nattendees:\n  - Priya Nair\n  - Dana Lund\nfolders:\n  - Planning\n---\n\nNovember 3, 2026\n\n## Decisions\n\n- Launch moves to March.\n",
+    "---\nturcopoles-id: m-budget\ndate: 2026-11-03T15:00\nattendees:\n  - Priya Nair\n  - Dana Lund\nattendee-emails: []\nfolders:\n  - Planning\n---\n\nNovember 3, 2026\n\n## Decisions\n\n- Launch moves to March.\n",
   );
 });
 
@@ -136,7 +136,7 @@ test("notes Obsidian hasn't indexed yet are read, so they aren't imported twice"
 
 test("it only ever reads from Turcopoles", () => {
   const called = new Set(readFileSync(log, "utf8").trim().split("\n"));
-  assert.deepEqual([...called].sort(), ["export_meeting", "list_meetings"]);
+  assert.deepEqual([...called].sort(), ["export_meeting", "get_meeting", "list_meetings"]);
 });
 
 test("AI apps access off: says where to turn it on", async () => {

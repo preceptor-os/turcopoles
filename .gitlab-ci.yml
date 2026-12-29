@@ -10,6 +10,6 @@ pin-auditado:
   script:
     - test -f LICENSE
     - grep -q "MIT License" LICENSE
-    - grep -q "c04c56a8a9abbaf59c936634066f0123c5e3046e" SOBERANO.md
-    - grep -q "4d6690c7df7853eec4928423d4e7d92f9a55d44079ee63905aaf5ca6698dfcfa" SOBERANO.md
-    - echo "pin v0.3.109 intacto"
+    - grep -q "c8240fe9d02d4edf8d50da77e64aee464ad70f91" SOBERANO.md
+    - grep -q "159758a7066e23a674535001378f3e5ba8071c94773858acb247d1f8c0c30761" SOBERANO.md
+    - echo "pin v0.3.126 intacto"

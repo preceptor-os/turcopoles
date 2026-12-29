@@ -44,10 +44,11 @@ export function initMeetings(s: Store, settings: () => Settings | boolean = () =
 }
 function recordingMode(previous?: Meeting) {
   const settings = timing(), transcribe = transcriptionTimingSetting(settings)
-  const pending = previous?.transcriptionDeferred && previous.transcriptionPending
+  const pending = previous?.transcriptionPending
   // Appending live lines beyond an unfinished batch would skip the earlier audio on its next pass.
   return {
     summaryManual: summaryTimingSetting(settings) === 'manual',
+    summaryOnContinue: false,
     transcriptionDeferred: transcribe !== 'live' || !!pending,
     ...(transcribe !== 'live' || pending ? { transcriptionPending: true } : {}),
     transcriptionState: transcribe === 'manual' || (pending && previous.transcriptionState === 'manual') ? 'manual' as const : null,
@@ -74,8 +75,9 @@ export const withStopState = <T extends Meeting>(m: T): T => {
 export function startMeeting(p: { title: string; event: CalEvent | null; app: string | null; folderId?: string }): Meeting {
   if (!store) throw new Error('Meetings are not ready yet')
   if (active) return active
+  // first, so a note linked before the event moved is found by its new id
+  if (p.event) refreshEventSnapshots([p.event])
   const existing = p.event && eventIds(p.event).map((id) => store!.meetingForEvent(id)).find(Boolean)
-  if (existing) refreshEventSnapshots([p.event!])
   if (existing?.state === 'prepared') return startPreparedMeeting(existing.id, p.app)!
   // Finished notes open their guarded Resume action before capture can append to them.
   if (existing) return withStopState(store.meeting(existing.id)!)
@@ -101,7 +103,7 @@ export function bindMeetingApp(id: string, app: string): Meeting | undefined {
 }
 
 /** A hand-written note can start recording later in the same meeting. */
-export function createFolderNote(folderId: string): Meeting {
+export function createFolderNote(folderId?: string): Meeting {
   if (!store) throw new Error('Meetings are not ready yet')
   const m = store.createMeeting({ title: t('Meeting'), startedAt: Date.now(), endedAt: null, eventId: null,
     app: null, attendees: [], state: 'prepared', folderId })
@@ -112,8 +114,9 @@ export function createFolderNote(folderId: string): Meeting {
 /** Prepare an agenda without opening the microphone or joining the post-recording recovery queue. */
 export function prepareMeeting(event: CalEvent): Meeting {
   if (!store) throw new Error('Meetings are not ready yet')
+  refreshEventSnapshots([event])
   const existing = eventIds(event).map((id) => store!.meetingForEvent(id)).find(Boolean)
-  if (existing) { refreshEventSnapshots([event]); return store.meeting(existing.id)! }
+  if (existing) return existing
   const m = store.createMeeting({
     title: event.title || t('Meeting'), titleSource: 'calendar', startedAt: event.start, endedAt: null,
     eventId: event.id, eventStartedAt: event.start, eventEndedAt: event.end, eventTitle: event.title, ownEmail: event.ownEmail ?? null,
@@ -165,7 +168,7 @@ export function pauseMeetingClock(id: string, paused: boolean) {
 
 /** What ended a recording, for main.log: a Stop button (the note, the widget, the menu bar, the stop card), the call
  *  ending, the recorder giving up, quitting, or an AI app */
-export type StopBy = 'note' | 'widget' | 'menu' | 'card' | 'call-ended' | 'recorder' | 'quit' | 'ai-app'
+export type StopBy = 'note' | 'widget' | 'menu' | 'card' | 'call-ended' | 'recorder' | 'quit' | 'ai-app' | 'shortcut'
 export function stopMeeting(id: string, by?: StopBy): MeetingView | undefined {
   if (!store) return undefined
   const pending = pendingStops.get(id)
@@ -207,11 +210,18 @@ export function retryStopSave(id: string): boolean {
 /** The longest title kept; a pasted paragraph is cut */
 export const TITLE_MAX = 200
 /** The person's own title: spaces tidied, at most TITLE_MAX characters; blank leaves it as it was */
-export function renameMeeting(id: string, raw: string): Meeting | undefined {
+export function renameMeeting(id: string, raw: string, save?: (before: Meeting, title: string) => void): Meeting | undefined {
   if (!store) return undefined
   const title = raw.replace(/\s+/g, ' ').trim().slice(0, TITLE_MAX)
-  if (!title || !store.meeting(id)) return undefined
-  return update(id, { title, titleSource: 'user' })
+  const before = store.meeting(id)
+  if (!title || !before) return undefined
+  if (save && (before.title === title || before.trashedAt != null || before.transcriptionDeferred)) return undefined
+  return update(id, { title, titleSource: 'user' }, save && (() => save(before, title)))
+}
+
+/** A saved calendar or imported title can contain spaces or exceed the input limit. */
+export function restoreMeetingTitle(id: string, before: Pick<Meeting, 'title' | 'titleSource'>, save: () => void) {
+  return update(id, { title: before.title, titleSource: before.titleSource }, save)
 }
 
 /** At most this many people on one meeting; a pasted list is cut */
@@ -286,8 +296,10 @@ export function unlinkEvent(id: string): Meeting | undefined {
   return update(id, { eventId: null, eventStartedAt: null, eventEndedAt: null, eventTitle: null, eventCalendarName: null, eventCalendarSource: null, ownEmail: null })
 }
 
-function update(id: string, patch: Partial<Omit<Meeting, 'id'>>): Meeting {
-  store!.updateMeeting(id, patch)
+function update(id: string, patch: Partial<Omit<Meeting, 'id'>>, save?: () => void): Meeting {
+  // Commit the change and its saved activity together before notifying the windows.
+  if (save) store!.writeAtomically(() => { store!.updateMeeting(id, patch); save() })
+  else store!.updateMeeting(id, patch)
   return publishMeetingChange(id)
 }
 

@@ -22,6 +22,8 @@ const run = (exe, args, env = {}) => spawnSync(exe, args, { encoding: 'utf8', ti
 
 for (const name of ['turcopoles-audio', 'turcopoles-system', 'turcopoles-mcp']) check(existsSync(bin(name)), `${name} is installed`, bin(name))
 check(existsSync(join(a.resources, 'dict', 'words')), 'the word list is installed')
+// dictation's start and done sounds: without them turcopoles-system plays the system's sounds instead
+check(['start', 'done'].every((cue) => existsSync(join(a.resources, 'sounds', `dictation-${cue}.wav`))), "dictation's sounds are installed")
 // Linux: the notes engine's allocator shim (#32)
 if (process.platform === 'linux') check(existsSync(bin('libturcopoles-bigalloc.so')), 'the notes engine\'s allocator shim is installed', bin('libturcopoles-bigalloc.so'))
 if (!a['no-whisper']) {
@@ -58,6 +60,12 @@ check(rec.mic, 'turcopoles-audio record says which mic it uses')
 
 const sys = run(bin('turcopoles-system'), ['running-apps', win ? 'no-such-app.exe' : 'no-such-app'])
 check(sys.status === 0 && Array.isArray(json(sys.stdout)), 'turcopoles-system running-apps', sys.stdout.trim() || sys.stderr.trim())
+// Windows: a dictation's text reaches the clipboard (#304: Windows counts closing the clipboard as more changes, so
+// every dictation read its own write as someone else's and failed). No window has focus here, so it copies, not pastes.
+if (win) {
+  const deliver = spawnSync(bin('turcopoles-system'), ['dictation-deliver', 'copy-only'], { input: '"dictated in the smoke test"\ncommit\n', encoding: 'utf8', timeout: 30_000, windowsHide: true })
+  check(deliver.status === 2, 'turcopoles-system dictation-deliver copies (exit 2)', `exit ${deliver.status} ${deliver.stdout.trim()}`)
+}
 const apps = run(bin('turcopoles-system'), ['mic-apps'])
 check(Array.isArray(json(apps.stdout)) || apps.status !== 0, 'turcopoles-system mic-apps answers', apps.stdout.trim() || `exit ${apps.status}`)
 // nothing to talk to: the relay must say so and end, not hang. A copy away from the install folder, so it can't find

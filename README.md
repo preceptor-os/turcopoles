@@ -92,6 +92,6 @@ Run the app in development mode with `pnpm dev` (or `TURCOPOLES_FAKE=1 pnpm dev`
 
 Looking for the original upstream project? Visit [**FrigadeHQ/yogurt**](https://github.com/FrigadeHQ/yogurt), created and developed by [**Frigade**](https://frigade.com).
 
-Anchored on upstream release [Yogurt `v0.3.109`](https://github.com/FrigadeHQ/yogurt/releases/tag/v0.3.109) (commit `c04c56a8a9abbaf59c936634066f0123c5e3046e`), this repository remains distributed under the [MIT License](LICENSE) (`Copyright (c) 2026 Frigade`). Original copyright notices and third-party model and library attributions are preserved in [LICENSE](LICENSE) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+Anchored on upstream release [Yogurt `v0.3.126`](https://github.com/FrigadeHQ/yogurt/releases/tag/v0.3.126) (commit `c8240fe9d02d4edf8d50da77e64aee464ad70f91`), this repository remains distributed under the [MIT License](LICENSE) (`Copyright (c) 2026 Frigade`). Original copyright notices and third-party model and library attributions are preserved in [LICENSE](LICENSE) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 This fork is maintained independently by [Preceptor OS](https://github.com/preceptor-os) under the sovereign fork policy in [SOBERANO.md](SOBERANO.md), with no affiliation with or endorsement from Frigade.

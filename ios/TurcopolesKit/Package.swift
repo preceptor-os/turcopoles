@@ -3,7 +3,7 @@ import PackageDescription
 
 let package = Package(
     name: "TurcopolesKit",
-    platforms: [.iOS(.v26), .macOS(.v15)],
+    platforms: [.iOS(.v18), .macOS(.v15)],
     products: [.library(name: "TurcopolesKit", targets: ["TurcopolesKit"])],
     dependencies: [
         // libsodium 1.0.22 with ristretto255, prebuilt as an xcframework
