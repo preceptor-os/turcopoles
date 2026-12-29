@@ -30,8 +30,11 @@ vi.mock('electron', () => ({ ipcMain: { handle: (name: string, fn: (...args: any
 
 let store: Store, service: ReturnType<typeof createSharing>, clock: number, meetingId: string
 let fetcher: ReturnType<typeof vi.fn<typeof fetch>>, copy: ReturnType<typeof vi.fn<(text: string) => Promise<void>>>, busy: boolean
+const TEST_API = 'https://share-api.turcopoles.invalid/v1/shares'
+const TEST_WEB = 'https://share.turcopoles.invalid'
 const opts = { days: 30 as const, transcript: false }
-const makeService = () => createSharing({ store, storage, changed: vi.fn(), copy, busy: () => busy, fetch: fetcher, now: () => clock })
+const makeService = (over: { api?: string; web?: string } = {}) =>
+  createSharing({ store, storage, changed: vi.fn(), copy, busy: () => busy, fetch: fetcher, now: () => clock, api: TEST_API, web: TEST_WEB, ...over })
 const body = (call = -1) => JSON.parse(fetcher.mock.calls.at(call)![1]!.body as string)
 const advance = async (ms: number) => { clock += ms; await service.tick() }
 
@@ -46,7 +49,7 @@ beforeEach(() => {
     ? new Response(JSON.stringify({ id: token(16), ownerToken: token(32) }), { status: 201 }) : new Response(null, { status: 204 }))
   service = makeService()
 })
-afterEach(() => { store.close(); vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.clearAllTimers(); vi.useRealTimers() })
+afterEach(() => { store.close(); vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.unstubAllEnvs(); vi.clearAllTimers(); vi.useRealTimers() })
 
 describe('encrypted sharing', () => {
   it('creates and copies a link, sends only ciphertext to the fixed API, and reopens locally', async () => {
@@ -54,7 +57,7 @@ describe('encrypted sharing', () => {
     expect(await open<SharedSummary>(parsed.key, 'summary', body().summary)).toMatchObject({ v: 1, title: 'Project review', summary: '## Plan\n\nA fictional summary.', people: ['Demo Person'], durationMs: 1000 })
     expect(body()).not.toHaveProperty('transcript')
     expect(body().expiresAt).toBe(clock + 30 * day)
-    expect(fetcher.mock.calls[0][0]).toBe('https://share-api.turcopoles.so/v1/shares')
+    expect(fetcher.mock.calls[0][0]).toBe(TEST_API)
     const init = fetcher.mock.calls[0][1]!
     expect(init.redirect).toBe('error'); expect(init.headers).not.toHaveProperty('Origin')
     expect(init.body).not.toContain('fictional'); expect(init.body).not.toContain(parsed.key)
@@ -210,7 +213,7 @@ describe('encrypted sharing', () => {
     store.updateMeeting(meetingId, { title: 'Renamed before quitting' })
     store.setNotes(second, { enhanced: 'Second missed edit' })
     service = makeService(); await service.tick()
-    expect(fetcher.mock.calls.slice(2).map(call => call[0]).sort()).toEqual([first, other].map(view => `https://share-api.turcopoles.so/v1/shares/${view.share!.id}`).sort())
+    expect(fetcher.mock.calls.slice(2).map(call => call[0]).sort()).toEqual([first, other].map(view => `${TEST_API}/${view.share!.id}`).sort())
     store.setNotes(meetingId, { mine: 'Private notes are not in the shared summary' })
     store.addSegments([{ meetingId, track: 'me', startMs: 1000, endMs: 2000, text: 'Unshared transcript edit.', speaker: null }])
     service = makeService(); await service.tick()
@@ -330,6 +333,28 @@ describe('encrypted sharing', () => {
     const result = await service.stop(meetingId)
     expect(result.problem).toBe('network'); expect(error).not.toHaveBeenCalled(); expect(warn).not.toHaveBeenCalled(); expect(log).not.toHaveBeenCalled()
   })
+  it('fails closed without network traffic when api/web endpoints are unconfigured or non-HTTPS external URLs', async () => {
+    vi.stubEnv('TURCOPOLES_SHARE_API_URL', '')
+    vi.stubEnv('TURCOPOLES_SHARE_WEB_URL', '')
+    const unconfigured = createSharing({ store, storage, changed: vi.fn(), copy, busy: () => busy, fetch: fetcher, now: () => clock })
+    const failedCreate = await unconfigured.create(meetingId, opts)
+    expect(failedCreate.problem).toBe('network')
+    expect(failedCreate.url).toBeUndefined()
+    expect(fetcher).not.toHaveBeenCalled()
+
+    // Non-HTTPS external endpoint also fails closed
+    const insecure = createSharing({ store, storage, changed: vi.fn(), copy, busy: () => busy, fetch: fetcher, now: () => clock, api: 'http://evil.example/v1/shares', web: 'http://evil.example' })
+    expect((await insecure.create(meetingId, opts)).problem).toBe('network')
+    expect(fetcher).not.toHaveBeenCalled()
+
+    // Live record stored earlier leaves view.url undefined and fails stop/update closed when api/web are unconfigured
+    const created = await service.create(meetingId, opts)
+    expect(created.url?.startsWith(TEST_WEB)).toBe(true)
+    fetcher.mockClear()
+    expect(unconfigured.get(meetingId).url).toBeUndefined()
+    expect((await unconfigured.stop(meetingId)).problem).toBe('network')
+    expect(fetcher).not.toHaveBeenCalled()
+  })
 })
 
 describe('sharing boundaries', () => {
@@ -348,6 +373,8 @@ describe('sharing boundaries', () => {
   })
   it('checks sender, frame and arguments at every new IPC boundary', async () => {
     vi.useFakeTimers(); vi.stubGlobal('fetch', fetcher)
+    vi.stubEnv('TURCOPOLES_SHARE_API_URL', TEST_API)
+    vi.stubEnv('TURCOPOLES_SHARE_WEB_URL', TEST_WEB)
     const { hookSharing } = await import('../src/main/sharingIpc')
     const sender = { mainFrame: {}, send: vi.fn() }, event = { sender, senderFrame: sender.mainFrame }
     hookSharing({ store, window: () => ({ webContents: sender, isDestroyed: () => false }) as never, busy: () => false })
@@ -384,7 +411,7 @@ describe('a meeting in the Trash is not shared', () => {
     expect(trash()).toBe('trashed')
     await service.settled(meetingId)
     expect(methods()).toEqual(['POST', 'DELETE'])
-    expect(fetcher.mock.calls[1][0]).toBe(`https://share-api.turcopoles.so/v1/shares/${service.list()[0].id}`)
+    expect(fetcher.mock.calls[1][0]).toBe(`${TEST_API}/${service.list()[0].id}`)
     expect(service.list()[0]).toMatchObject({ status: 'ended', endedAt: clock, meetingTrashed: true })
     expect(service.get(meetingId).url).toBeUndefined()
     store.restoreMeeting(meetingId)

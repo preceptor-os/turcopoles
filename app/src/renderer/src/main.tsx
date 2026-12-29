@@ -17,7 +17,6 @@ import { Widget } from './windows/Widget'
 import { Dictation } from './windows/Dictation'
 import { AccessibilityPanel } from './windows/AccessibilityPanel'
 import { applyLanguage, useLanguage } from './i18n'
-import { applyAppIcon } from './appIcon'
 
 // The floating panels use the same page and appearance as the main window.
 const Which = location.hash === '#prompt' ? Prompt : location.hash === '#widget' ? Widget : location.hash === '#dictation' ? Dictation
@@ -32,6 +31,5 @@ if (Which === App) { installFocusNavigation(document); installScrollActivity(doc
 function Page() { useLanguage(); return <Which /> }
 const render = () => createRoot(document.getElementById('root')!).render(<StrictMode><RendererGuard><Tooltip.Provider delay={500}><RendererFailureTest><Page /></RendererFailureTest></Tooltip.Provider></RendererGuard></StrictMode>)
 window.turcopoles.settings.onLanguage(applyLanguage)
-window.turcopoles.settings.onAppIcon(applyAppIcon)
-// the interface language first, so no window flashes English (or the wrong direction), and the picked icon, so no card flashes the default tile
-window.turcopoles.settings.get().then((s) => { applyAppIcon(s.appIcon); applyLanguage(s.locale) }, () => {}).finally(render)
+// the interface language first, so no window flashes English (or the wrong direction)
+window.turcopoles.settings.get().then((s) => { applyLanguage(s.locale) }, () => {}).finally(render)

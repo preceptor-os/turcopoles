@@ -4,6 +4,7 @@ import { basename, join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { ChecksumError, DiskSpaceError, ensureFile, fileNameFor, isVerified, partialDownloadGB, type DownloadDeps } from './downloader'
 import type { SetupState } from '../shared/types'
+import type { LocalCatalogModel } from '../shared/notesAi'
 import { t } from '../shared/i18n'
 import { tooSlow, tooWeak } from './localCheck'
 import type { Spoken } from '../shared/spoken'
@@ -46,6 +47,8 @@ export type SetupDeps = {
   notesElsewhere?: () => boolean
   /** the notes model was removed in Settings → Models: it isn't downloaded again until asked for there */
   notesRemoved?: () => boolean
+  /** chosen local catalog GGUF build ("<modelId>/<quant>"); undefined = automatic hardware pick */
+  localModelId?: () => string | undefined
   /** Cohere is wanted from the start: the spoken language picked, or the computer's own, is one it reads first (asr/routes.ts) */
   cohereWanted?: () => boolean
 }
@@ -104,7 +107,8 @@ export function friendly(err: unknown): string {
 /** One file to fetch: where it goes inside the models folder, and how big it is (for the progress bar) */
 type Item = { url: string; sha256: string; bytes: number; dir: string; fileName: string; /** a notes model's name, for Settings */ name?: string }
 
-const llmItem = (dir: string, c: Choice): Item => ({ url: c.build.url, sha256: c.build.sha256, bytes: c.build.sizeGB * 1e9, dir, fileName: fileNameFor(c.build.url), name: c.model.name })
+type LlmChoice = Pick<Choice, 'model' | 'build'>
+const llmItem = (dir: string, c: LlmChoice): Item => ({ url: c.build.url, sha256: c.build.sha256, bytes: c.build.sizeGB * 1e9, dir, fileName: fileNameFor(c.build.url), name: c.model.name })
 
 export class SetupController {
   private _state: SetupState = { phase: 'checking', fraction: 0 }
@@ -114,6 +118,9 @@ export class SetupController {
   private background: Promise<void> | undefined
   private backgroundItem: Item | undefined
   private firstItem: Item | undefined
+  private hw: Hardware | undefined
+  private catalog: Catalog | undefined
+  private recommendedChoiceId: string | undefined
   private upgradeAbort: AbortController | undefined
   private upgradeDownload: Promise<void> | undefined
   private upgradeChange: Promise<void> | undefined
@@ -168,6 +175,116 @@ export class SetupController {
   }
 
   notesPath() { return this.paths?.recommendedLlm ?? this.paths?.llm }
+
+  recommendedLocalModelId(): string | undefined { return this.recommendedChoiceId }
+
+  private findCatalogChoice(catalog: Catalog, id: string | undefined): LlmChoice | undefined {
+    const trimmed = id?.trim()
+    if (!trimmed) return undefined
+    for (const model of catalog.models) {
+      for (const build of model.builds) {
+        if (`${model.id}/${build.quant}` === trimmed) return { model, build }
+      }
+    }
+    return undefined
+  }
+
+  localCatalogModels(): LocalCatalogModel[] {
+    if (!this.catalog) return []
+    const dir = join(this.deps.modelsDir, 'llm')
+    const recId = this.recommendedLocalModelId()
+    return this.catalog.models.flatMap((m) =>
+      m.builds.map((b) => {
+        const id = `${m.id}/${b.quant}`
+        return {
+          id,
+          name: m.builds.length > 1 ? `${m.name} (${b.quant})` : m.name,
+          bytes: Math.round(b.sizeGB * 1e9),
+          installed: isVerified(dir, fileNameFor(b.url), this.deps.sha256Override ?? b.sha256),
+          recommended: id === recId,
+        }
+      }),
+    )
+  }
+
+  async selectLocalModel(id: string | undefined): Promise<boolean> {
+    const normalized = id?.trim() || undefined
+    const [hw, catalog] = await Promise.all([
+      this.hw ? Promise.resolve(this.hw) : this.deps.getHardware(),
+      this.catalog ? Promise.resolve(this.catalog) : this.deps.getCatalog(),
+    ])
+    this.hw = hw
+    this.catalog = catalog
+    const llm = pick(hw, catalog.models)
+    this.recommendedChoiceId = llm.recommended ? `${llm.recommended.model.id}/${llm.recommended.build.quant}` : undefined
+    let manual: LlmChoice | undefined
+    if (normalized !== undefined) {
+      manual = this.findCatalogChoice(catalog, normalized)
+      if (!manual) return false
+    } else if (!llm.recommended) {
+      return false
+    }
+
+    this.notesStop?.abort()
+    this.upgradeAbort?.abort()
+    await Promise.all([this.notesLoop, this.upgradeDownload].map((p) => p?.catch(() => {})))
+    this.backgroundFailed = false
+
+    const llmDir = join(this.deps.modelsDir, 'llm')
+    if (manual) {
+      this.firstItem = llmItem(llmDir, manual)
+      this.backgroundItem = undefined
+    } else {
+      const recommended = llm.recommended!
+      const starter = llm.starter && llm.starter.build.sizeGB < recommended.build.sizeGB ? llm.starter : recommended
+      const later = starter === recommended ? undefined : recommended
+      this.firstItem = llmItem(llmDir, starter)
+      this.backgroundItem = later ? llmItem(llmDir, later) : undefined
+    }
+
+    const hasFirst = this.here(this.firstItem)
+    const hasUpgrade = !!this.backgroundItem && this.here(this.backgroundItem)
+    if (this.paths) {
+      this.paths = {
+        ...this.paths,
+        llm: hasFirst ? join(this.firstItem.dir, this.firstItem.fileName) : undefined,
+        recommendedLlm: hasUpgrade ? join(this.backgroundItem!.dir, this.backgroundItem!.fileName) : undefined,
+      }
+    }
+
+    const skipped = this.deps.upgradePreference?.load() ?? this._state.notesUpgradeSkipped ?? false
+    this.set({
+      ...this._state,
+      notesRemoved: undefined,
+      notesError: undefined,
+      notesDownloading: undefined,
+      notesFraction: undefined,
+      notesTotalBytes: undefined,
+      notesEtaSec: undefined,
+      notesUpgradeBytes: this.elsewhere() ? undefined : this.backgroundItem?.bytes,
+      notesUpgradeSkipped: skipped,
+      notesUpgradeInstalled: hasUpgrade,
+      notesUpgradePending: undefined,
+      notesUpgradeDownloading: undefined,
+      notesUpgradeFraction: undefined,
+      notesUpgradeTotalBytes: undefined,
+      notesUpgradeEtaSec: undefined,
+      notesUpgradeError: undefined,
+    })
+
+    if (!this.elsewhere() && !this.removed()) {
+      if (!this.notesPath()) {
+        this.restoreNotes()
+      } else {
+        for (const l of this.notesListeners) { try { l() } catch (e) { console.error('notes model listener failed', e) } }
+        if (this.backgroundItem && !hasUpgrade) {
+          const up = this.startBigger()
+          if (up) this.background = Promise.all([this.background, up]).then(() => {})
+        }
+      }
+    }
+    return true
+  }
 
   /** The engine has disposed the old model and successfully loaded this one, inside the serial job queue. */
   notesModelLoaded(path: string) {
@@ -445,14 +562,18 @@ export class SetupController {
     this.set({ phase: 'checking', fraction: 0 })
     try {
       const [hw, catalog] = await Promise.all([this.deps.getHardware(), this.deps.getCatalog()])
+      this.hw = hw
+      this.catalog = catalog
       const llm = pick(hw, catalog.models)
+      this.recommendedChoiceId = llm.recommended ? `${llm.recommended.model.id}/${llm.recommended.build.quant}` : undefined
+      const manual = this.findCatalogChoice(catalog, this.deps.localModelId?.())
       const weak = tooWeak(hw, !!llm.recommended)
       if (!llm.recommended || weak) return this.set({ phase: 'error', fraction: 0, message: weak ?? '' })
 
       // The first notes model is the starter when it downloads faster than the pick; otherwise the pick itself.
-      const starter = llm.starter && llm.starter.build.sizeGB < llm.recommended.build.sizeGB ? llm.starter : llm.recommended
-      const later = starter === llm.recommended ? undefined : llm.recommended
-      console.info('NOTES', `notes models for this computer: ${starter.model.id}${later ? `, then ${later.model.id}` : ''} (graphics ${hw.gpu.kind}${hw.gpu.name ? ` ${hw.gpu.name}` : ''}, ${hw.totalRamGB} GB)`)
+      const starter = manual ?? (llm.starter && llm.starter.build.sizeGB < llm.recommended.build.sizeGB ? llm.starter : llm.recommended)
+      const later = manual ? undefined : (starter === llm.recommended ? undefined : llm.recommended)
+      console.info('NOTES', `notes models for this computer: ${starter.model.id}${manual ? ' (manual)' : later ? `, then ${later.model.id}` : ''} (graphics ${hw.gpu.kind}${hw.gpu.name ? ` ${hw.gpu.name}` : ''}, ${hw.totalRamGB} GB)`)
       const dirs = { asr: join(this.deps.modelsDir, 'asr'), llm: join(this.deps.modelsDir, 'llm'), embed: join(this.deps.modelsDir, 'embed') }
 
       // Speech first: ready (recording works) once it is in. The notes models come after.
@@ -596,6 +717,11 @@ export class SetupController {
       if (hasUpgrade) {
         this.paths.recommendedLlm = join(bigger!.dir, bigger!.fileName)
         if (isVerified(starterItem.dir, starterItem.fileName, this.sha(starterItem))) this.paths.llm = join(starterItem.dir, starterItem.fileName)
+      } else if (manual) {
+        this.paths.recommendedLlm = undefined
+        if (!this.removed() && isVerified(starterItem.dir, starterItem.fileName, this.sha(starterItem))) {
+          this.paths.llm = join(starterItem.dir, starterItem.fileName)
+        }
       }
       this.set({ phase: 'ready', fraction: 1, notesUpgradeBytes: this.elsewhere() ? undefined : bigger?.bytes, notesUpgradeSkipped: skipped, notesUpgradeInstalled: hasUpgrade })
       this.startNotes(starterItem, embedItem)

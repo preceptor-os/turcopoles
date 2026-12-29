@@ -2803,7 +2803,7 @@ it('appends Shared links as the end approaches, searches all records, and opens 
     expect(buttons).toHaveLength(1)
     buttons[0].props.onClick()
     expect(go).toHaveBeenCalledExactlyOnceWith('/note/past-0')
-    expect(JSON.stringify(rendered())).not.toContain('https://turcopoles.so/s/')
+    expect(JSON.stringify(rendered())).not.toContain('https://share.turcopoles.invalid/s/')
     expect(observe).toHaveBeenCalledOnce()
   } finally { if (typeof cleanup === 'function') cleanup() }
 })
@@ -2815,7 +2815,7 @@ it('keeps legal links in General and opens them through the external-link handle
   const legal = find(renderer(() => Settings({ focus: 'general' }))(), 'settings-description settings-legal')
   const links = (legal.props.children as ReactElement<any>[]).filter(child => child?.type === 'a')
   expect(links.map(link => [link.props.children, link.props.href])).toEqual([
-    ['Terms of Service', 'https://turcopoles.so/terms'], ['Privacy Policy', 'https://turcopoles.so/privacy'],
+    ['Terms of Service', 'https://github.com/preceptor-os/turcopoles/blob/main/LICENSE'], ['Privacy Policy', 'https://github.com/preceptor-os/turcopoles/blob/main/SOBERANO.md'],
   ])
   for (const link of links) expect(link.props).toMatchObject({ target: '_blank', rel: 'noopener noreferrer' })
 })
@@ -3552,14 +3552,39 @@ it('keeps replacement edit actions visible and leaves resting row actions keyboa
   expect(find(form, 'Cancel')).toBeDefined()
 })
 
-it('keeps inline phone settings hidden when the companion service is unavailable', async () => {
-  const { PhoneSettings } = await import('../src/renderer/src/components/PhoneSettings')
-  vi.stubGlobal('window', { turcopoles: { companion: { status: async () => null, onStatus: () => () => {} } } })
-  const link = PhoneSettings() as ReactElement<any>
-  const draw = renderer(() => (link.type as Function)(link.props))
-  expect(find(draw(), 'phone-pair').props.disabled).toBe(true)
-  vi.mocked(useEffect).mock.calls[0][0](); await Promise.resolve()
-  expect(draw()).toBeNull()
+it('offers manual local GGUF model selection alongside Automatic hardware recommendation', async () => {
+  const { NotesAiSettings } = await import('../src/renderer/src/components/NotesAiSettings')
+  const use = vi.fn(async () => ({ ok: true as const, localBytes: 0 }))
+  const state = {
+    current: { kind: 'claude' as const },
+    offered: ['local', 'claude'] as const,
+    models: {},
+    local: {
+      kept: true, bytes: 5_000_000_000, downloads: [],
+      selectedModel: 'gemma-4-e4b',
+      recommendedModel: 'gemma-4-e4b',
+      catalogModels: [
+        { id: 'gemma-4-e4b', name: 'Turcopoles Notes E4B', bytes: 5_000_000_000, installed: true, recommended: true },
+        { id: 'gemma-4-26b', name: 'Gemma 4 26B', bytes: 15_600_000_000, installed: false },
+      ],
+    },
+  }
+  vi.stubGlobal('window', { turcopoles: { os: 'linux', notesAi: { state: async () => state, use, models: async () => [] }, setup: { state: async () => ({}), onState: () => () => {} } } })
+  const draw = renderer(NotesAiSettings)
+  draw(); vi.mocked(useEffect).mock.calls[0][0](); await Promise.resolve(); await Promise.resolve()
+  find(draw(), 'notes-ai-choice').props.onValueChange('local')
+  const select = find(draw(), 'notes-ai-local-model')
+  expect(select.props.value).toBe('gemma-4-e4b')
+  expect(select.props.items).toEqual([
+    { value: '', label: 'Automatic (recommended for this hardware)' },
+    { value: 'gemma-4-e4b', label: 'Turcopoles Notes E4B · 5 GB ✓' },
+    { value: 'gemma-4-26b', label: 'Gemma 4 26B · 15.6 GB' },
+  ])
+  expect(find(draw(), 'notes-ai-use').props.children).toBe('Switch to local model')
+  select.props.onValueChange('gemma-4-26b')
+  expect(find(draw(), 'notes-ai-use').props.children).toBe('Download and switch')
+  await find(draw(), 'notes-ai-use').props.onClick()
+  expect(use).toHaveBeenCalledWith({ kind: 'local', model: 'gemma-4-26b' })
 })
 
 it('adds a plain word without touching replacements and rejects cross-list duplicates', async () => {

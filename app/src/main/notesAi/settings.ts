@@ -27,7 +27,10 @@ export function createNotesAiSettings(d: {
   router: Pick<NotesRouter, 'problem'>
   provider: (ai: SavedNotesAi, signal?: AbortSignal) => Llm
   detect: () => Promise<Found>
-  setup: Pick<SetupController, 'notesBytes' | 'dropNotesModels' | 'restoreNotes' | 'forgetRemoved' | 'notesPath' | 'notesDownloadBytes' | 'notesToDownload'>
+  setup: Pick<SetupController, 'notesBytes' | 'dropNotesModels' | 'restoreNotes' | 'forgetRemoved' | 'notesPath' | 'notesDownloadBytes' | 'notesToDownload'> &
+    Partial<Pick<SetupController, 'localCatalogModels' | 'recommendedLocalModelId'>>
+  localModelId?: () => string | undefined
+  selectLocalModel?: (id: string | undefined) => Promise<boolean>
   /** runs once the job now running is done, with this computer's model let go */
   afterCurrentJob: (job: () => Promise<void>) => Promise<void>
   /** the choice changed: waiting notes and answers go on with the new one */
@@ -46,7 +49,8 @@ export function createNotesAiSettings(d: {
   return {
     async state(): Promise<NotesAiState> {
       const found = await d.detect(), s = saved()
-      const { key, ...rest } = s ?? { kind: 'local' as const }
+      const localId = d.localModelId?.()
+      const { key, ...rest } = s ?? { kind: 'local' as const, ...(localId ? { model: localId } : {}) }
       const current = { ...rest, ...(key ? { hasKey: true } : {}) }
       const offered = NOTES_AI_KINDS.filter((k) => k === 'local' || k === 'server' || k === current.kind || found[k])
       const models = { ollama: found.ollama, lmstudio: found.lmstudio }
@@ -55,7 +59,22 @@ export function createNotesAiSettings(d: {
         ? (current.kind === 'claude' || current.kind === 'codex' ? notesAiFailed.gone : notesAiFailed.unreachable)(notesAiTool(current)).message : undefined
       const problem = gone ?? d.router.problem()
       const kept = !!d.setup.notesPath()
-      return { current, offered, models, local: { kept, bytes: kept ? d.setup.notesBytes() : d.setup.notesDownloadBytes(), downloads: kept ? [] : d.setup.notesToDownload() }, ...(problem ? { problem } : {}) }
+      const recommendedModel = d.setup.recommendedLocalModelId?.()
+      const catalogModels = d.setup.localCatalogModels?.()
+      return {
+        current,
+        offered,
+        models,
+        local: {
+          kept,
+          bytes: kept ? d.setup.notesBytes() : d.setup.notesDownloadBytes(),
+          downloads: kept ? [] : d.setup.notesToDownload(),
+          ...(localId !== undefined ? { selectedModel: localId } : {}),
+          ...(recommendedModel !== undefined ? { recommendedModel } : {}),
+          ...(catalogModels !== undefined ? { catalogModels } : {}),
+        },
+        ...(problem ? { problem } : {}),
+      }
     },
 
     /** a server's models, for the picker; its key typed now, or the one saved for that address */
@@ -67,7 +86,21 @@ export function createNotesAiSettings(d: {
 
     async use(input: NotesAi & { key?: string }): Promise<NotesAiResult> {
       if (input.kind === 'local') {
-        if (saved()) { updateSettings(d.file, { notesAi: undefined }); d.setup.restoreNotes(); d.changed() }
+        const nextLocal = input.model?.trim() || undefined
+        const catalogModels = d.setup.localCatalogModels?.()
+        if (nextLocal && catalogModels && !catalogModels.some((m) => m.id === nextLocal)) return failed(t('Pick a model.'))
+        const prevSaved = saved()
+        const prevLocal = d.localModelId?.()
+        if (prevSaved || nextLocal !== prevLocal || loadSettings(d.file).notesModelRemoved) {
+          updateSettings(d.file, { notesAi: undefined, localNotesModel: nextLocal, notesModelRemoved: undefined })
+          d.setup.forgetRemoved()
+          if (nextLocal !== prevLocal && d.selectLocalModel) {
+            await d.afterCurrentJob(async () => { await d.selectLocalModel!(nextLocal) })
+          } else {
+            d.setup.restoreNotes()
+          }
+          d.changed()
+        }
         return { ok: true, localBytes: 0 }
       }
       let ai: SavedNotesAi = { kind: input.kind }

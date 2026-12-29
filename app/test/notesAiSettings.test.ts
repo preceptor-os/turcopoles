@@ -144,4 +144,83 @@ describe('choosing another AI for notes', () => {
     updateSettings(a.file, { notesAi: { kind: 'ollama', model: 'qwen3:8b' } })
     expect((await a.settings.state()).problem).toBe('Turcopoles couldn’t reach Ollama. Check that it’s running.')
   })
+
+  it('exposes catalog models, validates manual local GGUF selection, and unloads the active model between jobs before switching', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'turcopoles-notes-ai-local-'))
+    dirs.push(dir)
+    const file = join(dir, 'settings.json')
+    const events: string[] = []
+    const queued: Array<() => Promise<void>> = []
+    const catalogModels = [
+      { id: 'turcopoles-notes-e4b/Q4_K_M', name: 'Turcopoles Notes E4B', bytes: 5_300_000_000, installed: true, recommended: false },
+      { id: 'gemma-4-26b-a4b/Q4_0', name: 'Gemma 4 26B', bytes: 14_440_000_000, installed: false, recommended: true },
+    ]
+    const router = createNotesRouter({
+      local: { llm: async () => { throw new Error('unused') }, needsLoad: () => false, unload: async () => {}, loaded: () => undefined },
+      localReady: () => true,
+      saved: () => loadSettings(file).notesAi,
+      provider: () => ({ contextSize: 1000, count: async xs => xs.map(x => x.length), chat: async () => 'OK' }),
+    })
+    const settings = createNotesAiSettings({
+      file,
+      router,
+      seal: k => `sealed:${k}`,
+      open: k => k.slice(7),
+      provider: () => ({ contextSize: 1000, count: async xs => xs.map(x => x.length), chat: async () => 'OK' }),
+      detect: async () => ({}),
+      localModelId: () => loadSettings(file).localNotesModel,
+      selectLocalModel: async id => { events.push(`select:${id ?? 'auto'}`); return true },
+      setup: {
+        notesBytes: () => 5_300_000_000,
+        notesPath: () => '/models/llm/turcopoles-notes-e4b-Q4_K_M.gguf',
+        notesDownloadBytes: () => 5_300_000_000,
+        notesToDownload: () => [],
+        dropNotesModels: async () => { events.push('dropped') },
+        forgetRemoved: () => { events.push('forgetRemoved') },
+        restoreNotes: () => { events.push('restoreNotes') },
+        recommendedLocalModelId: () => 'gemma-4-26b-a4b/Q4_0',
+        localCatalogModels: () => catalogModels,
+      },
+      afterCurrentJob: async job => {
+        events.push('afterCurrentJob')
+        queued.push(job)
+        for (const fn of queued.splice(0)) await fn()
+      },
+      changed: () => events.push('changed'),
+    })
+
+    const initial = await settings.state()
+    expect(initial.current).toEqual({ kind: 'local' })
+    expect(initial.local).toEqual({
+      kept: true,
+      bytes: 5_300_000_000,
+      downloads: [],
+      recommendedModel: 'gemma-4-26b-a4b/Q4_0',
+      catalogModels,
+    })
+
+    // Rejects unknown catalog build
+    expect(await settings.use({ kind: 'local', model: 'invalid-model/Q4_0' })).toEqual({ ok: false, error: 'Pick a model.' })
+    expect(loadSettings(file).localNotesModel).toBeUndefined()
+
+    // Selecting a valid catalog model saves localNotesModel and switches inside afterCurrentJob
+    updateSettings(file, { notesModelRemoved: true })
+    expect(await settings.use({ kind: 'local', model: ' turcopoles-notes-e4b/Q4_K_M ' })).toEqual({ ok: true, localBytes: 0 })
+    expect(loadSettings(file)).toEqual({ localNotesModel: 'turcopoles-notes-e4b/Q4_K_M' })
+    expect(events).toEqual(['forgetRemoved', 'afterCurrentJob', 'select:turcopoles-notes-e4b/Q4_K_M', 'changed'])
+
+    const picked = await settings.state()
+    expect(picked.current).toEqual({ kind: 'local', model: 'turcopoles-notes-e4b/Q4_K_M' })
+    expect(picked.local.selectedModel).toBe('turcopoles-notes-e4b/Q4_K_M')
+
+    // Re-selecting the exact same local model when nothing changed is a no-op
+    events.length = 0
+    expect(await settings.use({ kind: 'local', model: 'turcopoles-notes-e4b/Q4_K_M' })).toEqual({ ok: true, localBytes: 0 })
+    expect(events).toEqual([])
+
+    // Resetting back to automatic hardware pick clears localNotesModel
+    expect(await settings.use({ kind: 'local', model: '' })).toEqual({ ok: true, localBytes: 0 })
+    expect(loadSettings(file).localNotesModel).toBeUndefined()
+    expect(events).toEqual(['forgetRemoved', 'afterCurrentJob', 'select:auto', 'changed'])
+  })
 })

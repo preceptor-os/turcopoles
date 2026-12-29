@@ -57,3 +57,15 @@ describe('who reads a track', () => {
     expect(engineFor({ parakeet: true, cohere: true }).engine).toBe('whisper')
   })
 })
+
+describe('app routes', () => {
+  it('excludes the removed phone settings detail route while keeping valid connections details', async () => {
+    const { isAppRoute, settingsDetail, settingsDetails } = await import('../src/shared/routes')
+    expect(settingsDetails).not.toHaveProperty('phone')
+    expect(settingsDetail('connections/phone')).toBeUndefined()
+    expect(isAppRoute('/settings/connections/phone')).toBe(false)
+    expect(settingsDetail('connections/calendars')).toBe('calendars')
+    expect(isAppRoute('/settings/connections/calendars')).toBe(true)
+    expect(isAppRoute('/settings/connections/ai-apps')).toBe(true)
+  })
+})

@@ -5,9 +5,23 @@ import { transcriptDoc } from '../shared/exportNotes'
 import type { SharedLink, ShareOptions, ShareProblem, ShareView, ShareUpdate } from '../shared/sharing'
 import type { Store } from './store'
 
-const API = 'https://share-api.turcopoles.so/v1/shares'
 const DAY = 86_400_000
 const DEBOUNCE = 1500
+
+function sovereignShareUrl(raw: string | undefined): string | undefined {
+  const trimmed = raw?.trim()
+  if (!trimmed) return undefined
+  try {
+    const parsed = new URL(trimmed)
+    if (parsed.username || parsed.password) return undefined
+    const isHttps = parsed.protocol === 'https:'
+    const isLocalHttp = parsed.protocol === 'http:' && (parsed.hostname === '127.0.0.1' || parsed.hostname === 'localhost' || parsed.hostname === '[::1]')
+    if (!isHttps && !isLocalHttp) return undefined
+    return trimmed.replace(/\/+$/, '')
+  } catch {
+    return undefined
+  }
+}
 const hash = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex')
 type Secret = { key: string; ownerToken: string }
 type Record = Omit<SharedLink, 'meetingDeleted'> & { secret?: string; summaryHash: string; transcriptHash: string; retry?: ShareUpdate | 'stop' }
@@ -31,9 +45,11 @@ export function shareSecrets(storage: Storage) {
 }
 
 /** All uploads are sealed here, using Node fetch; the renderer only chooses a meeting and settings. */
-export function createSharing(d: { store: Store; storage: Storage; changed(): void; copy(text: string): Promise<void>; busy(id: string): boolean; progress?(id: string, phase: 'encrypting' | 'uploading'): void; fetch?: typeof fetch; now?: () => number }) {
+export function createSharing(d: { store: Store; storage: Storage; changed(): void; copy(text: string): Promise<void>; busy(id: string): boolean; progress?(id: string, phase: 'encrypting' | 'uploading'): void; fetch?: typeof fetch; now?: () => number; api?: string; web?: string }) {
   const { store } = d, secrets = shareSecrets(d.storage), now = d.now ?? Date.now
   const request = d.fetch ?? globalThis.fetch
+  const apiUrl = () => sovereignShareUrl(d.api ?? process.env.TURCOPOLES_SHARE_API_URL)
+  const webUrl = () => sovereignShareUrl(d.web ?? process.env.TURCOPOLES_SHARE_WEB_URL)
   const locks = new Map<string, Promise<ShareView>>()
   // If the disk fills after an upload, Retry saves these credentials before doing any more work.
   const unsaved = new Map<string, Record>()
@@ -89,14 +105,19 @@ export function createSharing(d: { store: Store; storage: Storage; changed(): vo
       summary: content?.summary ?? '', available: !!content && store.meeting(id)?.trashedAt == null,
       ...(shared ? { share: shared, problem: shared.problem } : {}) }
     if (r?.status === 'live' && r.secret) {
-      try { view.url = shareLink('https://turcopoles.so', r.id, secrets.open(r.secret).key) }
-      catch { view.problem = 'storage' }
+      const web = webUrl()
+      if (web) {
+        try { view.url = shareLink(web, r.id, secrets.open(r.secret).key) }
+        catch { view.problem = 'storage' }
+      }
     }
     return view
   }
   const send = async (method: 'POST' | 'PUT' | 'DELETE', id?: string, token?: string, body?: unknown) => {
+    const api = apiUrl()
+    if (!api) throw new ShareError('network')
     try {
-      return await request(id ? `${API}/${id}` : API, { method, redirect: 'error', signal: AbortSignal.timeout(30_000),
+      return await request(id ? `${api}/${id}` : api, { method, redirect: 'error', signal: AbortSignal.timeout(30_000),
         headers: { ...(body ? { 'Content-Type': 'application/json' } : {}), ...(token ? { Authorization: `Bearer ${token}` } : {}) },
         ...(body ? { body: JSON.stringify(body) } : {}) })
     } catch { throw new ShareError('network') }
@@ -184,6 +205,7 @@ export function createSharing(d: { store: Store; storage: Storage; changed(): vo
         const expiresAt = now() + options.days * DAY
         d.progress?.(id, 'encrypting')
         const body = { summary: await checkedSeal(key, 'summary', content), ...(words ? { transcript: await checkedSeal(key, 'transcript', words) } : {}), expiresAt }
+        if (!apiUrl() || !webUrl()) throw new ShareError('network')
         d.progress?.(id, 'uploading')
         const response = await send('POST', undefined, undefined, body)
         if (response.status === 404) throw new ShareError('expired')

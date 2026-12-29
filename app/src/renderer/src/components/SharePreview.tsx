@@ -1,11 +1,7 @@
-import { useCallback, useEffect, useRef } from 'react'
+import { useEffect, useRef } from 'react'
 import { motion, useReducedMotion } from '../motion'
 import { Logo } from './Logo'
 import { language } from '../../../shared/i18n'
-import lightPoster from '../assets/sharing/light.webp'
-import darkPoster from '../assets/sharing/dark.webp'
-import lightSky from '../assets/sharing/light.webm'
-import darkSky from '../assets/sharing/dark.webm'
 
 const COLS = 34, END = 38, DELAY = [0, 72, 120, 150]
 const glyphs = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789'
@@ -46,19 +42,8 @@ export function SharePreview({ title, startedAt, summary, transcript, working }:
     frame = requestAnimationFrame(draw)
     return () => cancelAnimationFrame(frame)
   }, [working, reduced])
-  const mountVideo = useCallback((video: HTMLVideoElement | null) => {
-    if (!video) return
-    let visible = false
-    const sync = () => { if (!visible || document.hidden) video.pause(); else void video.play().catch(() => {}) }
-    const observer = new IntersectionObserver(([entry]) => { visible = entry.isIntersecting; sync() })
-    observer.observe(video); document.addEventListener('visibilitychange', sync)
-    return () => { observer.disconnect(); document.removeEventListener('visibilitychange', sync); video.pause() }
-  }, [])
   return <div className="share-preview" aria-hidden="true">
-    {reduced ? <picture><source media="(prefers-color-scheme: dark)" srcSet={darkPoster} /><img className="share-sky" src={lightPoster} alt="" /></picture> : <>
-      <video className="share-sky share-sky-light" ref={mountVideo} src={lightSky} poster={lightPoster} muted loop playsInline />
-      <video className="share-sky share-sky-dark" ref={mountVideo} src={darkSky} poster={darkPoster} muted loop playsInline />
-    </>}
+    <div className="share-sky" style={{ background: 'radial-gradient(circle at 20% 20%, rgba(200, 29, 42, 0.22), transparent 55%), radial-gradient(circle at 82% 78%, rgba(200, 29, 42, 0.16), transparent 50%)' }} />
     <div className="share-stack" data-both={transcript}><i className="share-sheet" /><div ref={note} className="share-note">
       <Logo size={20} className="share-turcopoles-mark" /><div className="share-paper-copy">
         <Line className="share-note-title" text={title} /><div className="share-note-meta"><Line className="share-note-date" text={date} /></div>

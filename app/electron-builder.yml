@@ -38,8 +38,6 @@ extraResources:
   # whisper-server's headers, animate-ui, the CUDA runtime and the echo canceller (webrtcaec3.js)
   - from: resources/licenses
     to: licenses
-  # Runtime window and Dock choices on every platform.
-  - { from: resources/app-icons, to: app-icons }
   # the speed check's clip (src/main/asr/speedCheck.ts): Windows and Linux time their speech models on it, and every
   # system tries Parakeet on it before using it
   - { from: resources/speed, to: speed }
@@ -90,7 +88,7 @@ mac:
     # what an installed Turcopoles downloads to update itself (src/main/updates.ts)
     - target: zip
       arch: [arm64]
-  icon: build/AppIcon.icon
+  icon: build/icon.icns
   category: public.app-category.productivity
   # Core Audio process taps (the call's sound) and their permission prompt arrived in 14.4
   minimumSystemVersion: "14.4"
@@ -150,6 +148,8 @@ nsis:
   allowToChangeInstallationDirectory: true
   allowElevation: false
   include: build/installer.nsh
+  installerSidebar: build/installerSidebar.bmp
+  uninstallerSidebar: build/installerSidebar.bmp
   perMachine: false
   # never true: uninstalling would delete every meeting, transcript and recording with the models
   deleteAppDataOnUninstall: false

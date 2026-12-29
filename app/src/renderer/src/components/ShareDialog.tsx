@@ -10,6 +10,7 @@ import { SharePreview } from './SharePreview'
 import { ScrollFade } from './ScrollFade'
 import { osWords } from '../keys'
 import { language, t } from '../../../shared/i18n'
+import { projectRepository } from '../../../shared/project'
 import { tx } from '../i18n'
 import { SHARE_DAYS, type ShareDays, type ShareProblem, type ShareView } from '../../../shared/sharing'
 import { flushOpenNotes } from '../noteAutosave'
@@ -127,7 +128,7 @@ export function ShareDialog({ id, onClose }: { id: string; onClose(): void }) {
         {linked ? t('Only you and people with the link can read this note. It was encrypted on {computer} before it was uploaded, and the shared copy is deleted when the link expires or you stop sharing.', { computer })
           : ended ? expired ? t('This link has expired. Create a new link to share this note again.') : t('This note is no longer shared. Anyone with the old link has lost access.')
           : t('Your note stays on {computer} until you create a link. It’s encrypted here before it’s uploaded, so only you and people with the link can read it. The shared copy is deleted when the link expires or you stop sharing.', { computer })}{' '}
-        <a className="text-action" href="https://turcopoles.so/sharing" target="_blank" rel="noopener noreferrer">{t('Learn more')}</a>
+        <a className="text-action" href={`${projectRepository}/blob/main/SOBERANO.md`} target="_blank" rel="noopener noreferrer">{t('Learn more')}</a>
       </Dialog.Description>
       {view && <SharePreview title={view.title} startedAt={view.startedAt} summary={view.summary} transcript={linked ? shared.transcript : transcript} working={creating && !waiting} />}
     </div></ScrollFade>
@@ -145,7 +146,7 @@ export function ShareDialog({ id, onClose }: { id: string; onClose(): void }) {
           </Tooltip.Positioner></Tooltip.Portal>
         </Tooltip.Root></span><Tooltip.Root>
           <Tooltip.Trigger ref={url} data-testid="share-url" aria-label={t('Copy link')} aria-description={t('Click to copy')} className="share-value share-address" closeOnClick={false} onClick={() => void run(() => window.turcopoles.share.copyLink(id), false, false, 'link')}>
-            <Lock size={13} aria-hidden="true" /><span className="share-url-preview" dir="ltr" aria-hidden="true">{view.url ? `turcopoles.so/s/${shared.id.slice(0, 6)}…` : t('Unavailable')}</span>
+            <Lock size={13} aria-hidden="true" /><span className="share-url-preview" dir="ltr" aria-hidden="true">{view.url ? `${(() => { try { return new URL(view.url).host } catch { return 'share' } })()}/s/${shared.id.slice(0, 6)}…` : t('Unavailable')}</span>
           </Tooltip.Trigger><Tooltip.Portal><Tooltip.Positioner side="top" sideOffset={6} className="ask-menu-positioner">
             <Tooltip.Popup role="tooltip" render={(props, { open }) => <div {...props} aria-hidden={!open} inert={!open} />}
               className="rounded-md border border-line bg-float px-2 py-1 text-xs whitespace-nowrap text-ink shadow-[var(--shadow)]">{copied === 'link' ? t('Copied') : t('Click to copy')}</Tooltip.Popup>
@@ -182,8 +183,8 @@ export function ShareDialog({ id, onClose }: { id: string; onClose(): void }) {
     </div>
     <footer className="modal-actions share-actions" data-overflow={overflow}>
       {view && !linked && <p className="share-agreement">{tx('By creating a link, you agree to our {terms} and {privacy}.', {
-        terms: <a className="text-action" href="https://turcopoles.so/terms" target="_blank" rel="noopener noreferrer">{t('Terms')}</a>,
-        privacy: <a className="text-action" href="https://turcopoles.so/privacy" target="_blank" rel="noopener noreferrer">{t('Privacy Policy')}</a>,
+        terms: <a className="text-action" href={`${projectRepository}/blob/main/LICENSE`} target="_blank" rel="noopener noreferrer">{t('Terms')}</a>,
+        privacy: <a className="text-action" href={`${projectRepository}/blob/main/SOBERANO.md`} target="_blank" rel="noopener noreferrer">{t('Privacy Policy')}</a>,
       })}</p>}
       {linked && <Popover.Root open={stopping} onOpenChange={setStopping} modal="trap-focus">
         <Popover.Trigger disabled={busy} className="workspace-button share-stop" data-testid="share-stop">{t('Stop sharing')}</Popover.Trigger>

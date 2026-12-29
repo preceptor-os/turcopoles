@@ -1,4 +1,3 @@
-import type { AppIcon } from '../shared/appIcon'
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { isLocale } from '../shared/i18n'
@@ -26,6 +25,8 @@ export type Settings = { theme?: 'light' | 'dark'; language?: string; /** what t
   introSeen?: boolean
   /** another AI writes the notes (Settings → Models); left out: this computer's model. A server's key is sealed like a calendar link */
   notesAi?: import('../shared/notesAi').NotesAi & { key?: string }
+  /** chosen local catalog GGUF build ("<modelId>/<quant>"); undefined = automatic hardware pick */
+  localNotesModel?: string
   /** The optional bigger notes model stays off until explicitly downloaded again. */
   notesUpgradeSkipped?: boolean
   /** no screen sets this: "whisper" turns Parakeet off and transcribes as before it existed (also TURCOPOLES_ASR=whisper) */
@@ -57,8 +58,6 @@ export type Settings = { theme?: 'light' | 'dark'; language?: string; /** what t
   showRecordingPill?: boolean
   /** the Dock icon; on unless turned off */
   showInDock?: boolean
-  /** The running Mac Dock icon; Dynamic follows the system appearance. */
-  appIcon?: AppIcon
   /** Legacy notification registration fields; current access is read from macOS. */
   notificationsAsked?: boolean
   notificationsAskedFor?: string[]
