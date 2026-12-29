@@ -1,6 +1,6 @@
 # turcopoles-mcp
 
-One command that starts the MCP server of [Turcopoles](https://github.com/preceptor-os/turcopoles), the free meeting notes app that runs on your own computer. With it, an AI app such as Claude, Cursor or Hermes can search and read your meetings, notes and transcripts.
+One command that starts the MCP server of [Turcopoles](https://turcopoles.so), the free meeting notes app that runs on your own computer. With it, an AI app such as Claude, Cursor or Hermes can search and read your meetings, notes and transcripts.
 
 ```json
 {
@@ -15,7 +15,7 @@ One command that starts the MCP server of [Turcopoles](https://github.com/precep
 
 ## What you need
 
-- Turcopoles installed and opened once, on Mac, Windows or Linux. [Download it here](https://github.com/preceptor-os/turcopoles).
+- Turcopoles installed and opened once, on Mac, Windows or Linux. [Download it here](https://turcopoles.so).
 - In Turcopoles, **Settings → AI apps → Let AI apps read your meetings** turned on. It is off until you turn it on. Changing meetings is a second switch, also off.
 - Node.js 18 or newer.
 
@@ -32,6 +32,10 @@ It looks here:
 | Linux | `~/.config/Turcopoles/bin/turcopoles-mcp`, a copy the AppImage leaves there when it opens |
 
 Set `TURCOPOLES_MCP_HELPER` to the helper's full path to use another copy.
+
+## Links to meetings
+
+Every meeting the tools return has a `link`, `turcopoles://meeting/<id>`. Opening it brings Turcopoles forward on that meeting (or on the meeting list if the meeting is gone), so an AI app can hand you a clickable way back to what it read. A link only opens a meeting; it can't change anything.
 
 ## Without Turcopoles
 

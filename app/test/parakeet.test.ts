@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { asrKillSwitch, engineFor, garbageSignal, garbageWatch, GARBAGE_CHUNKS, judgeable, shortAndUnsure, PARAKEET_LANGUAGES, PARAKEET_MAX_PASS_S, parakeetCovers, needsWhisper, parakeetPasses, parakeetSegments, type ParakeetToken } from '../src/main/asr/parakeet'
+import { asrKillSwitch, garbageSignal, garbageWatch, GARBAGE_CHUNKS, judgeable, shortAndUnsure, PARAKEET_LANGUAGES, PARAKEET_MAX_PASS_S, parakeetCovers, needsWhisper, parakeetPasses, parakeetSegments, type ParakeetToken } from '../src/main/asr/parakeet'
+import { engineFor } from '../src/main/asr/routes'
 import { wholeSegments } from '../src/main/asr/transcribe'
 import { chunker, type Chunk } from '../src/main/asr/chunker'
 
@@ -158,6 +159,17 @@ describe('how much audio Parakeet gets at once', () => {
     expect(passes[1].offset / 16000).toBeLessThanOrEqual(13.9)
     expect(passes.reduce((n, p) => n + p.samples.length, 0)).toBe(x.length)
     passes.reduce((at, p) => { expect(p.offset).toBe(at); return at + p.samples.length }, 0)
+  })
+  it('a long dictation\'s last words never end up in a short last pass of their own', () => {
+    // Cut at 15 s, a 15.6 s take left 0.6 s alone: real Parakeet read "…moved by a week, and copy the" as
+    // "…moved by a week." (and 15.3 s as "…a week. And then I'm not sure."). Even passes keep the last one about as
+    // long as the others.
+    for (const seconds of [15.3, 15.6, 16, 29.5, 31, 46]) {
+      const passes = parakeetPasses(noise(seconds))
+      expect(passes.length).toBe(Math.ceil(seconds / 15))
+      for (const p of passes) expect(p.samples.length).toBeLessThanOrEqual(15 * 16000)
+      expect(passes.at(-1)!.samples.length / 16000).toBeGreaterThanOrEqual(6.5)
+    }
   })
   it('the chunker itself never hands over more than 15 s, however long someone talks', () => {
     const chunks: Chunk[] = []

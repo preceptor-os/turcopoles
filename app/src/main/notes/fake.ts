@@ -1,5 +1,7 @@
 import type { ChatRequest, Engine } from '../engine'
 import { fakePrompts } from '../fake'
+import { FOLLOW_UP_HEAD } from './enhance'
+import { gistPrompt } from './gist'
 
 /**
  * Fake mode: no model. The notes for the e2e meeting (meeting-me.wav / meeting-them.wav), streamed a few words at a
@@ -12,6 +14,7 @@ export class FakeEngine implements Engine {
   async chat(req: ChatRequest, onToken: (text: string) => void, signal?: AbortSignal): Promise<string> {
     const prompt = req.messages.at(-1)?.content ?? ''
     fakePrompts.notes.push(prompt)
+    if (prompt.startsWith(gistPrompt)) return this.stream('Tuesday launch agreed, release notes draft due Friday', onToken, signal)
     if (prompt.startsWith('Suggest one existing folder')) {
       const data = JSON.parse(prompt.slice(prompt.indexOf('{')))
       // sure only of a folder the meeting's title names, like "Customer call with Acme" for Acme
@@ -43,9 +46,20 @@ export class FakeEngine implements Engine {
     ].join('\n'), onToken, signal)
     // a title from the notes, for a meeting with a generic one
     if (prompt.startsWith('Now give this meeting a title')) return this.stream('Launch plan and release notes', onToken, signal)
+    // the pass for next steps follows the summary's own request, and answers only that section, as a model does
+    const followUp = prompt.startsWith(FOLLOW_UP_HEAD)
+    const asked = followUp ? req.messages.slice(0, -1).map((m) => m.content).join('\n') : prompt
     // who was there, as the prompt says: shown, so a note written again for new people can be told apart
-    const invited = /People invited: (.*)\. "You"/.exec(prompt)?.[1]
-    const own = /<notes>\n([\s\S]*?)\n<\/notes>/.exec(prompt)?.[1].split('\n')[0].replace(/^\s*[-*]\s+/, '').trim()
+    const invited = /People invited: (.*)\. "You"/.exec(asked)?.[1]
+    const own = /<notes>\n([\s\S]*?)\n<\/notes>/.exec(asked)?.[1].split('\n')[0].replace(/^\s*[-*]\s+/, '').trim()
+    const steps = [
+      '## Next steps',
+      // the name from the call when the transcript has it, plain words when it is Them
+      `- **${asked.includes('Bo Park: She will send a draft') ? 'Bo Park' : 'The others'}:** Send the release notes draft by Friday.`,
+      '- **You:** Share the launch plan with the team.',
+    ]
+    // not shown while it is written, so it comes back at once rather than at reading speed
+    if (followUp) return signal?.aborted ? '' : steps.join('\n')
     const md = [
       '## Launch plan',
       ...(own ? [`- <mine>${own}</mine>`] : []),
@@ -54,10 +68,7 @@ export class FakeEngine implements Engine {
       ...(invited && invited !== 'not known' ? [`- With ${invited}.`] : []),
       '## Release notes',
       '- A draft is due by Friday.',
-      '## Next steps',
-      // the name from the call when the transcript has it, plain words when it is Them
-      `- **${prompt.includes('Bo Park: She will send a draft') ? 'Bo Park' : 'The others'}:** Send the release notes draft by Friday.`,
-      '- **You:** Share the launch plan with the team.',
+      ...steps,
     ].join('\n')
     return this.stream(md, onToken, signal)
   }

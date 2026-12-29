@@ -1,9 +1,13 @@
 import { AUDIO_SPEAKER } from '../../shared/audioUpload'
 import { inRoom, micVoice } from '../../shared/micVoice'
 import { REWRITE_NOTE_MAX } from '../../shared/rewriteNote'
+import type { SummaryReading } from '../../shared/types'
 import type { Person, Segment } from '../store'
 import { LOCALES } from '../../shared/i18n'
 import { respell, spellingLine, type MeetingWords } from '../vocab'
+import { revise, revisionInstruction, summaryBlocks, wholeInstruction } from './revise'
+import { tidyNotes } from './tidy'
+export { tidyNotes } from './tidy'
 
 /**
  * Enhanced notes: the person's own notes plus the transcript, written up by the notes model as Markdown.
@@ -18,12 +22,14 @@ export type Llm = {
   /** tokens in each text, by the loaded model's own tokenizer */
   count(texts: string[]): Promise<number[]>
   /**
-   * one answer; onToken gets the text as it is written. summary: a part of a long meeting, not shown.
+   * one answer; onToken gets the text as it is written. summary: notes on a part of a long meeting.
    * before: an earlier prompt and its answer, in that order, that this one follows on from
    */
   chat(prompt: string, onToken: (text: string) => void, o?: { summary?: boolean; maxTokens?: number; before?: string[]; /** colder sampling for an answer that must come out the same each time */ temperature?: number }): Promise<string>
   /** reads the start of a prompt into the model without answering, so a prompt that starts the same way later reads only the rest */
   readAhead?(text: string, signal?: AbortSignal): Promise<void>
+  /** another AI couldn't be reached, so the local model kept as a backup wrote this: the quiet line that says so */
+  fallback?(): string | undefined
 }
 
 /** A long meeting's part summarised while it was recorded: its transcript lines and the summary */
@@ -44,21 +50,27 @@ export function languageName(code: string | null | undefined): string {
   try { return new Intl.DisplayNames(['en'], { type: 'language' }).of(code) ?? '' } catch { return '' }
 }
 
-/** "You: …" for the mic, "<Name>: …" for the other side when the call app showed who talked, "Them: …" otherwise */
-export function transcriptText(segments: Segment[]): string {
-  const who = (s: Segment) => (s.speaker === AUDIO_SPEAKER ? 'Audio' : s.track === 'me' ? micVoice(s) ?? 'You' : s.speaker || 'Them')
-  const turns: Array<{ who: string; text: string }> = []
+type TimedText = { from: number; to: number; startMs: number; endMs: number }
+
+/** Keep each segment's place in the prompt when several become one turn. */
+export function transcriptText(segments: Segment[], times?: TimedText[]): string {
+  let text = '', last: string | undefined
   for (const s of segments) {
-    const w = who(s)
-    const last = turns.at(-1)
-    if (last && last.who === w) last.text += ` ${s.text}`
-    else turns.push({ who: w, text: s.text })
+    const who = s.speaker === AUDIO_SPEAKER ? 'Audio' : s.track === 'me' ? micVoice(s) ?? 'You' : s.speaker || 'Them'
+    text += who === last ? ' ' : `${last === undefined ? '' : '\n'}${who}: `
+    if (times && s.text.trim()) {
+      const from = text.length + s.text.search(/\S/)
+      times.push({ from, to: text.length + s.text.trimEnd().length, startMs: s.startMs, endMs: s.endMs })
+    }
+    text += s.text
+    last = who
   }
-  return turns.map((t) => `${t.who}: ${t.text}`).join('\n')
+  return text
 }
 
 type PromptInput = {
   title: string; attendees: Person[]; mine: string; transcript: string; language: string; note?: string
+  revision?: string[]
   summaryLanguage?: string
   /** the person who recorded it, so the invite's other person is known */
   me?: string
@@ -109,13 +121,14 @@ export function enhancePrompt(i: PromptInput): string {
   const mins = i.minutes != null ? Math.max(1, Math.round(i.minutes)) : undefined
   // told "**You:**" is for the person the notes are for, a model put it on a next step of a meeting where no line says "You"
   const noYou = i.noYou ?? noYouIn(i.parts ? '' : i.transcript)
-  return [
+  const context = [
     ...(i.parts ? [
       'You will write the notes for a meeting that just ended. It was long, so here are notes on each part of it, in order, written from its transcript ("You" is the person these notes are for):',
       '<transcript>', i.transcript, '</transcript>',
     ] : [transcriptHead + i.transcript, '</transcript>']),
     '',
-    'Write the notes for this meeting, which just ended, for "You" to read later: the work that was talked about, what was decided, and who will do what.',
+    i.revision ? 'Revise the current meeting summary according to the request at the end.'
+      : 'Write the notes for this meeting, which just ended, for "You" to read later: the work that was talked about, what was decided, and who will do what.',
     '',
     `Meeting: ${i.title || 'Untitled'}`,
     `People invited: ${people.length ? people.join(', ') : 'not known'}.${noYou ? '' : ' "You" is the person these notes are for.'}${other ? ` "Them" is ${other}.` : ''}`,
@@ -124,6 +137,16 @@ export function enhancePrompt(i: PromptInput): string {
     ...(mins != null ? [`Length: about ${mins} minute${mins === 1 ? '' : 's'}.`] : []),
     '',
     ...(mine ? ['Notes they typed, before or during the meeting. They show what they care about and flagged, and facts they know that may not have been said. They are hints for writing the notes, not text to copy:', '<notes>', mine, '</notes>', ''] : []),
+  ]
+  if (i.revision) return [
+    ...context,
+    ...(i.spelling ? [i.spelling] : []),
+    ...(i.summaryLanguage ? [`By default, write in ${lang} only when the current summary has no clear language.`] : []),
+    ...i.revision,
+    ...rewriteInstruction(i.note),
+  ].join('\n')
+  return [
+    ...context,
     'How to write them, so they read at a glance:',
     i.summaryLanguage
       ? `- By default, write in ${lang}, headings too. A rewrite note asking for another language takes precedence over this default.`
@@ -135,7 +158,9 @@ export function enhancePrompt(i: PromptInput): string {
     '- Notes are about the work: customers, deals and prices, numbers, plans, problems, launches, what each person is working on, what was decided. Leave out what was off topic: small talk, greetings, weekends and trips, hobbies, side projects, jokes, gear, errands and other personal chat, and talk about the call itself. Something personal goes in only if the meeting was about it.',
     '- One "## " section per topic, most important first, each named after what it is about in a few specific words (like "Pricing for Acme renewal" or "Desktop app launch", never "Discussion", "Updates" or "Topic 1"). Bring together what was said about one topic at different times. When people took turns giving their own updates, a section per person, like "## Maya\'s updates", works well.',
     '- Under each topic, "- " bullets with real substance: what was said, found, proposed or decided, and why. Keep the concrete details: names of customers and companies, numbers, prices, dates, tools, and who said it when that matters. A bullet is one full point of up to about 20 words, starting with the point (never "The team discussed"). More detail goes in "  - " bullets under it.',
-    '- A decision or an open question goes in its topic, said plainly ("Decided: no paid placements for now").',
+    '- A decision or an open question goes in its topic, said plainly ("Decided: no paid placements for now"). Write "Decided:" only when the transcript has someone clearly deciding or agreeing to it, and never a "Decided:" line saying nothing was decided.',
+    '- Copy numbers, amounts, dates and durations exactly as said. A figure given as a guess ("about", "roughly", "I think") stays a guess.',
+    '- Abbreviations and acronyms stay as said (like "QBR"); never turn one into a person.',
     '- Cover the whole meeting, the end as well. A short meeting gets fewer sections, not thinner ones.',
     '- **Bold** rarely: a deadline, a big number or a key term, a few times in all.',
     ...(mine ? [
@@ -144,7 +169,7 @@ export function enhancePrompt(i: PromptInput): string {
       '- Their notes can be a plan or a script made before the meeting: a question or step in it goes in only if the transcript shows it was asked or done, with what came of it.',
     ] : []),
     '- Use only what was said or typed. Never make anything up.',
-    `- Last, "## Next steps" (in ${i.summaryLanguage ? 'the same language as the rest of the notes' : lang}) only if someone said they would do something after the meeting: one bullet each, as "- **Name:** what they will do, by when" (when only if it was said),${noYou ? '' : ' "**You:**" for the person these notes are for,'} plain words for someone without a name, like "**The designer:**". Leave out jokes and personal errands. Otherwise leave the section out.`,
+    `- Last, "## Next steps" (in ${i.summaryLanguage ? 'the same language as the rest of the notes' : lang}) only if someone said they would do something after the meeting: one bullet each, as "- **Name:** what they will do, by when" (when only if it was said),${noYou ? '' : ' "**You:**" for the person these notes are for,'} plain words for someone without a name, like "**The designer:**". Leave out jokes, personal errands and what was already done during the meeting. Otherwise leave the section out.`,
     '',
     'The shape, with made-up placeholders:',
     '## <topic>',
@@ -180,33 +205,47 @@ export function summaryPrompt(part: string, n: number, language: string): string
 /**
  * Cuts a transcript ("Name: words" a line) into pieces of at most maxTokens, only between turns.
  * A single turn longer than that is cut between sentences, each piece starting with who said it.
+ * starts records offsets in the original text, before repeating a speaker's name.
  */
-export function splitForContext(transcript: string, maxTokens: number, count: (s: string) => number): string[] {
-  if (count(transcript) <= maxTokens) return [transcript]
-  const turns = transcript.split('\n').flatMap((t) => (count(t) <= maxTokens ? [t] : cutTurn(t, maxTokens, count)))
+export function splitForContext(transcript: string, maxTokens: number, count: (s: string) => number, starts?: number[]): string[] {
+  if (count(transcript) <= maxTokens) { starts?.push(0); return [transcript] }
   const pieces: string[] = []
-  let cur: string[] = [], size = 0
-  for (const t of turns) {
-    // +1 for the line break between turns
-    const n = count(t) + 1
-    if (cur.length && size + n > maxTokens) { pieces.push(cur.join('\n')); cur = []; size = 0 }
-    cur.push(t); size += n
+  let cur: string[] = [], size = 0, at = 0
+  for (const line of transcript.split('\n')) {
+    const turns = count(line) <= maxTokens ? [{ text: line, start: 0 }] : turnPieces(line, maxTokens, count)
+    for (const { text, start } of turns) {
+      // +1 for the line break between turns
+      const n = count(text) + 1
+      if (cur.length && size + n > maxTokens) { pieces.push(cur.join('\n')); cur = []; size = 0 }
+      if (!cur.length) starts?.push(at + start)
+      cur.push(text); size += n
+    }
+    at += line.length + 1
   }
   if (cur.length) pieces.push(cur.join('\n'))
   return pieces
 }
 
 export function cutTurn(turn: string, maxTokens: number, count: (s: string) => number): string[] {
+  return turnPieces(turn, maxTokens, count).map(piece => piece.text)
+}
+
+function turnPieces(turn: string, maxTokens: number, count: (s: string) => number) {
   const m = /^([^:]{1,60}: )([\s\S]*)$/.exec(turn)
   const who = m?.[1] ?? '', words = m?.[2] ?? turn
-  const sentences = words.match(/[^.!?。！？]+[.!?。！？]*\s*/g) ?? [words]
-  const out: string[] = []
-  let cur = ''
-  for (const s of sentences) {
+  const out: { text: string; start: number }[] = []
+  let cur = '', start = 0
+  for (const match of words.matchAll(/[^.!?。！？]+[.!?。！？]*\s*/g)) {
+    const s = match[0]
     const next = cur + s
-    if (cur && count(who + next.trim()) > maxTokens) { out.push(who + cur.trim()); cur = s } else cur = next
+    if (cur && count(who + next.trim()) > maxTokens) {
+      out.push({ text: who + cur.trim(), start })
+      start = who.length + match.index
+      cur = s
+    } else cur = next
   }
-  if (cur.trim()) out.push(who + cur.trim())
+  if (!cur) cur = words
+  if (cur.trim()) out.push({ text: who + cur.trim(), start })
   return out
 }
 
@@ -232,28 +271,6 @@ export function guessLanguage(text: string, fallback: string): string {
 }
 
 const LIST = /^\s*([-*+]|\d+[.)])\s+/
-const STRUCTURE = /^\s*(#{1,6}\s|[-*+]\s|\d+[.)]\s)/
-const LEAD_IN = /^\s*(?:(?:sure|certainly|of course)[!.,:]?\s*)?(?:here(?: is| are|['’]s)\b.*\b(?:notes|summary|version)\b.*|(?:sure|certainly|of course)[!.:]?)\s*$/i
-const CLOSING = /^\s*(?:let me know if you (?:need|want|would like)\b|let me know if you['’]d like\b|(?:i )?hope (?:this helps|these notes help)\b|feel free to ask\b)/i
-
-/**
- * What the model wrote, without a "Here are your notes" first line, code fences, a closing remark after the last
- * bullet, or blank lines (in the editor a blank line is an empty paragraph, which notes never want)
- */
-export function tidyNotes(md: string, keepProse = false): string {
-  const lines = md.replace(/\r\n?/g, '\n').split('\n').filter((l) => l.trim() && !/^\s*```/.test(l))
-  if (keepProse) {
-    // shortcut: free-form bodies need phrase-based wrapper detection; extend for other model lead-ins and sign-offs.
-    while (lines.length && LEAD_IN.test(lines[0])) lines.shift()
-    while (lines.length && CLOSING.test(lines.at(-1)!)) lines.pop()
-    return lines.join('\n').trim()
-  }
-  const first = lines.findIndex((l) => STRUCTURE.test(l))
-  if (first === -1) return lines.join('\n').trim()
-  let last = lines.length - 1
-  while (last > first && !STRUCTURE.test(lines[last]) && !/^\s{2,}\S/.test(lines[last])) last--
-  return lines.slice(first, last + 1).join('\n').trim()
-}
 
 const words = (s: string) => new Set(s.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [])
 const overlap = (a: Set<string>, b: Set<string>) => { let n = 0; for (const w of a) if (b.has(w)) n++; return n }
@@ -317,11 +334,29 @@ const OWNER = /^\s*[-*]\s+\*\*[^*\n]+:\*\*/m
 /** a room whose voices were told apart and none is "You" (enhancePrompt noYou) */
 export const noYouIn = (transcript: string): boolean => /^Speaker \d+: /m.test(transcript) && !/^You: /m.test(transcript)
 
+/**
+ * A pass of its own for the next steps, after the notes: written alongside everything else, they missed most of what
+ * people said they would do. It reads the transcript again for nothing but that.
+ */
+/** how the next-steps pass's prompt starts (tests tell it apart by this) */
+export const FOLLOW_UP_HEAD = 'Now go through the transcript above again'
+const followUpPrompt = (language: string, noYou = false) =>
+  `${FOLLOW_UP_HEAD}, from start to end, looking only for what will be done after this meeting. Write only the "## Next steps" section (heading in ${language || 'the same language'}): one bullet for each thing someone said would be done after the meeting: a promise ("I'll send...", "we will..."), a request someone agreed to, or a follow-up, call or check-in that was set. The name is whoever will do it: the person who said they would, or the person who was asked and agreed. Include a step only when the transcript makes clear who that is; if you are not sure who will do it, leave the step out. Write each as "- **Name:** what they will do, for whom, by when", the day or date only if it was said,${noYou ? ' the voice\'s "Speaker" label for a voice with no name (nobody here is "You")' : ' "You" for the person these notes are for'}, and plain words for who they are for someone without a name ("Them" is not a name). Leave out what was already done during the meeting, ideas nobody agreed to do, and general advice. If nothing is to be done after the meeting, answer only NONE. Nothing else.`
+
+/** the notes without their last section when it is a list of next steps (any language: told by its "**Name:**" bullets) */
+export function withoutNextSteps(md: string): string {
+  const at = md.lastIndexOf('\n## ')
+  const start = at === -1 ? (md.startsWith('## ') ? 0 : -1) : at + 1
+  return start !== -1 && OWNER.test(md.slice(start)) ? md.slice(0, start).trimEnd() : md
+}
+
 const nextStepsPrompt = (language: string, noYou = false) =>
   `Now write only the "## Next steps" section (heading in ${language || 'the same language'}): one bullet per thing someone will do after the meeting, as "- **Name:** what they will do, by when" (the when only if it was said),${noYou ? ' the voice\'s "Speaker" label for a voice with no name (nobody here is "You")' : ' "You" for the person these notes are for'}, and plain words for who they are for someone without a name ("Them" is not a name). If nobody is to do anything, answer only NONE. Nothing else.`
 
 export type EnhanceInput = {
   signal?: AbortSignal
+  /** the saved summary to revise when they gave an instruction */
+  current?: string
   meeting: { title: string; attendees: Person[] }; mine: string; segments: Segment[]; language: string | null; note?: string
   /** a locale from Settings; a rewrite note may override it */
   summaryLanguage?: string
@@ -379,6 +414,37 @@ export function reusable(lines: string[], earlier: PartSummary[]): PartSummary[]
   return out
 }
 
+/** Only a short topic from the notes themselves, never a bullet or a shortened sentence. */
+function partName(notes: string): string | undefined {
+  const heading = /^[ \t]*#{1,6}[ \t]+(.+)$/m.exec(notes)?.[1]
+  const [topic, next = ''] = (heading ?? tidyNotes(notes, true)).split('\n', 2)
+  if (!heading && !LIST.test(next) && !/^(\*\*|__).+\1[:：]?$/.test(topic) && !/[:：]$/.test(topic)) return
+  const name = topic.trim().replace(/\s+#+$/, '').replace(/(\*\*|__)(.+?)\1/g, '$2').replace(/[:：]$/, '').trim()
+  if (name.length > 60 || name.split(/\s+/).length > 8 || !/\p{L}/u.test(name)) return
+  if (LIST.test(name) || /[<>`*\[\]{}|]|^#|__|https?:|[.!?。！？…]$/i.test(name) || /^(?:none|part \d+|topic \d+)$/i.test(name)) return
+  return name
+}
+
+/** The model can cut between sentences of the same segment. Both parts then include that segment's time. */
+function readingParts(times: TimedText[], done: PartSummary[], cuts: number[]): SummaryReading['parts'] {
+  let offset = 0
+  const starts = done.map(p => {
+    const start = offset
+    for (const line of p.lines) offset += line.length + 1
+    return start
+  })
+  for (const cut of cuts) starts.push(offset + cut)
+  let at = 0
+  return starts.map((start, i) => {
+    while (at + 1 < times.length && times[at].to <= start) at++
+    const end = starts[i + 1] ?? Infinity
+    let endMs = times[at].endMs
+    for (let j = at + 1; j < times.length && times[j].from < end; j++) endMs = Math.max(endMs, times[j].endMs)
+    const name = done[i] && partName(done[i].summary)
+    return { startMs: times[at].startMs, endMs, ...(name ? { name } : {}) }
+  })
+}
+
 /** everyone on one microphone and nobody told apart: every line says "You" whoever spoke (voices told apart have their own names) */
 const oneMic = (segments: Segment[]): boolean => inRoom(segments) && !segments.some((s) => micVoice(s))
 
@@ -387,16 +453,21 @@ const oneMic = (segments: Segment[]): boolean => inRoom(segments) && !segments.s
  * summarised first and the notes are written from the summaries (in order) plus the person's own notes.
  * earlier: parts summarised while the meeting was recorded; those still matching the transcript are used as they are.
  */
-export async function enhance(input: EnhanceInput, llm: Llm, onToken: (text: string) => void, onPart?: (part: number, of: number) => void, earlier: PartSummary[] = []): Promise<string> {
+export async function enhance(input: EnhanceInput, llm: Llm, onToken: (text: string) => void, onReading?: (reading: SummaryReading | undefined) => void, earlier: PartSummary[] = []): Promise<string> {
   input.signal?.throwIfAborted()
   const language = languageName(input.language)
   const summaryLanguage = LOCALES.find((l) => l.id === input.summaryLanguage)?.english
   let first = Infinity, last = -Infinity
   for (const s of input.segments) { first = Math.min(first, s.startMs); last = Math.max(last, s.endMs) }
   const minutes = input.segments.length ? (last - first) / 60_000 : undefined
-  const base = { note: input.note, title: input.meeting.title, attendees: input.meeting.attendees, mine: input.mine, language, summaryLanguage, minutes, me: input.me, spelling: input.words && spellingLine(input.words), oneMic: oneMic(input.segments) }
+  const blocks = input.note?.trim() && input.current?.trim() ? summaryBlocks(input.current) : undefined
+  const revision = blocks && revisionInstruction(blocks)
+  // Leave room for the chat wrapper as well as the answer when revising.
+  const promptBudget = llm.contextSize - NOTES_TOKENS - (blocks ? 64 : 0)
+  const base = { note: input.note, revision, title: input.meeting.title, attendees: input.meeting.attendees, mine: input.mine, language, summaryLanguage, minutes, me: input.me, spelling: input.words && spellingLine(input.words), oneMic: oneMic(input.segments) }
   const segments = input.words ? input.segments.map((x) => ({ ...x, text: respell(x.text, input.words!) })) : input.segments
-  let transcript = transcriptText(segments)
+  const times: TimedText[] = []
+  let transcript = transcriptText(segments, onReading ? times : undefined)
   // worked out here, from the lines themselves: once a long meeting is notes on its parts there are none to tell by
   const noYou = noYouIn(transcript)
   let parts = false
@@ -404,11 +475,13 @@ export async function enhance(input: EnhanceInput, llm: Llm, onToken: (text: str
   for (let round = 0; round < 3; round++) {
     const lines = transcript.split('\n')
     const done = round === 0 ? reusable(lines, earlier) : []
-    const [overhead, ...lineTokens] = await llm.count([enhancePrompt({ ...base, noYou, transcript: '', parts }), ...lines])
+    const empty = enhancePrompt({ ...base, noYou, transcript: '', parts })
+    const [overhead, ...lineTokens] = await llm.count([blocks ? empty + '\n\n' + wholeInstruction : empty, ...lines])
     input.signal?.throwIfAborted()
     const total = lineTokens.reduce((a, b) => a + b + 1, 0)
+    if (blocks && overhead > promptBudget) throw new Error('The summary is too long to revise')
     // parts summarised during the meeting mean it was too long already: those are used even if it fits now
-    if (!done.length && overhead + total + NOTES_TOKENS <= llm.contextSize) break
+    if (!done.length && overhead + total <= promptBudget) break
     const max = await partBudget(llm, language)
     input.signal?.throwIfAborted()
     const from = done.reduce((n, p) => n + p.lines.length, 0)
@@ -417,20 +490,53 @@ export async function enhance(input: EnhanceInput, llm: Llm, onToken: (text: str
     const target = Math.min(max, Math.ceil(rest / Math.ceil(rest / max)) + 256)
     const known = new Map(lines.map((l, i) => [l, lineTokens[i]]))
     const count = (s: string) => known.get(s) ?? Math.ceil(s.length / 3)
-    const pieces = from < lines.length ? splitForContext(lines.slice(from).join('\n'), target, count) : []
+    // Later passes condense the notes on the parts. Only the first pass reads the transcript.
+    const cuts: number[] | undefined = round === 0 && times.length ? [] : undefined
+    const pieces = from < lines.length ? splitForContext(lines.slice(from).join('\n'), target, count, cuts) : []
+    const ranges = cuts?.length ? readingParts(times, done, cuts) : undefined
     const summaries = done.map((p) => p.summary)
     for (const piece of pieces) {
       input.signal?.throwIfAborted()
       const n = summaries.length + 1
-      onPart?.(n, done.length + pieces.length)
-      summaries.push(tidyNotes(await llm.chat(summaryPrompt(piece, n, language), () => {}, { summary: true, maxTokens: SUMMARY_TOKENS })))
+      if (ranges) onReading?.({ current: n, parts: ranges.slice() })
+      const notes = await llm.chat(summaryPrompt(piece, n, language), () => {}, { summary: true, maxTokens: SUMMARY_TOKENS })
+      summaries.push(tidyNotes(notes))
+      if (ranges && n < ranges.length) {
+        const name = partName(notes)
+        if (name) ranges[n - 1] = { ...ranges[n - 1], name }
+      }
     }
     input.signal?.throwIfAborted()
+    // If every part was read earlier there's no remaining range to report.
+    if (round === 0) onReading?.(undefined)
     transcript = summaries.map((s, i) => `Part ${i + 1}:\n${s}`).join('\n')
     parts = true
   }
 
+  const titleLater = (prompt: string, written: string) => {
+    // a title is nice to have: one that fails or comes out empty leaves the meeting's as it is
+    if (written) input.titleLater?.((model) => model.chat([titlePrompt(summaryLanguage ? '' : language, input.me, input.meeting.attendees), ...(input.note?.trim() ? ['Use the language requested in this rewrite instruction for the title too; its other requests apply only to the notes:', JSON.stringify(input.note.slice(0, REWRITE_NOTE_MAX).trim())] : [])].join('\n'), () => {}, { maxTokens: 40, before: [prompt, written], temperature: 0.3 })
+      .then((raw) => cleanTitle(raw, input.me), (e) => { console.error('a title from the notes failed', e); return '' }))
+  }
+
   const prompt = enhancePrompt({ ...base, noYou, transcript, parts })
+  if (blocks) {
+    // The first reply selects the blocks to change. Only the finished revision is public.
+    let readingInput = !parts
+    const revised = await revise(blocks, async (instruction, maxTokens = NOTES_TOKENS) => {
+      const request = prompt + '\n\n' + instruction
+      const [size] = await llm.count([request])
+      input.signal?.throwIfAborted()
+      if (size > promptBudget) throw new Error('The summary is too long to revise')
+      const answer = await llm.chat(request, () => {}, { maxTokens, temperature: 0.3 })
+      input.signal?.throwIfAborted()
+      if (readingInput) { readingInput = false; onReading?.(undefined) }
+      return answer
+    })
+    titleLater(prompt + '\n\n' + wholeInstruction, revised)
+    return revised
+  }
+
   let md = tidyNotes(await llm.chat(prompt, (text) => { if (!input.signal?.aborted) onToken(text) }, { maxTokens: NOTES_TOKENS }), !!input.note?.trim())
   input.signal?.throwIfAborted()
   const written = md
@@ -449,10 +555,13 @@ export async function enhance(input: EnhanceInput, llm: Llm, onToken: (text: str
     input.signal?.throwIfAborted()
     // only a real next-steps list is kept; anything else it said is dropped
     if (OWNER.test(more)) md = `${md}\n${more}`
+  } else if (md && !input.note?.trim()) {
+    // the next steps again, from a pass that looks for nothing else; theirs replace the ones written with the notes
+    const steps = tidyNotes(await llm.chat(followUpPrompt(summaryLanguage ? 'the same language as the notes; write the bullets in that language too' : language, noYou), () => {}, { maxTokens: 600, before: [prompt, md] }))
+    input.signal?.throwIfAborted()
+    if (OWNER.test(steps)) md = `${withoutNextSteps(md)}\n\n${steps.trim()}`
   }
-  // a title is nice to have: one that fails or comes out empty leaves the meeting's as it is
-  if (written) input.titleLater?.((model) => model.chat([titlePrompt(summaryLanguage ? '' : language, input.me, input.meeting.attendees), ...(input.note?.trim() ? ['Use the language requested in this rewrite instruction for the title too; its other requests apply only to the notes:', JSON.stringify(input.note.slice(0, REWRITE_NOTE_MAX).trim())] : [])].join('\n'), () => {}, { maxTokens: 40, before: [prompt, written], temperature: 0.3 })
-    .then((raw) => cleanTitle(raw, input.me), (e) => { console.error('a title from the notes failed', e); return '' }))
+  titleLater(prompt, written)
   input.signal?.throwIfAborted()
   return markMine(withoutCopies(md, input.mine), input.mine)
 }

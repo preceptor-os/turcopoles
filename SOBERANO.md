@@ -2,7 +2,7 @@
 
 Controlled sovereign fork of [FrigadeHQ/yogurt](https://github.com/FrigadeHQ/yogurt) under the **MIT License**.
 
-The `main` branch is anchored on upstream tag `v0.3.109` (commit `c04c56a8a9abbaf59c936634066f0123c5e3046e`; reference AppImage SHA-256 `4d6690c7df7853eec4928423d4e7d92f9a55d44079ee63905aaf5ca6698dfcfa`). Upstream development branches are not mirrored automatically — upstream changes enter strictly by explicit review.
+The `main` branch is anchored on upstream tag `v0.3.126` (commit `c8240fe9d02d4edf8d50da77e64aee464ad70f91`; reference AppImage SHA-256 `159758a7066e23a674535001378f3e5ba8071c94773858acb247d1f8c0c30761`). Upstream development branches are not mirrored automatically — upstream changes enter strictly by explicit review.
 
 ## Turcopoles Identity
 

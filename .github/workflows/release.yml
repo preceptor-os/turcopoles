@@ -1,5 +1,5 @@
 # A release: `sh app/scripts/release.sh 0.3.0` sets the version, tags v0.3.0 and pushes; this builds Turcopoles for Mac
-# (Apple Silicon), Windows (x64, unsigned) and Linux (x86_64 AppImage) and publishes one GitHub release with all
+# (Apple Silicon), Windows (x64, signed with Azure Artifact Signing when configured) and Linux (x86_64 AppImage) and publishes one GitHub release with all
 # three, only once every build and its checks have worked.
 # Download links point at releases/latest/download/Turcopoles-mac-arm64.dmg, Turcopoles-windows-x64-setup.exe and
 # Turcopoles-linux-x86_64-setup.AppImage, and installed copies update themselves from the same release
@@ -52,7 +52,7 @@ jobs:
             [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::Tag must match ^v[0-9]+\.[0-9]+\.[0-9]+$"; exit 1; }
             if [ -n "$(release "$GITHUB_REF_NAME")" ]; then
               echo "::notice::$GITHUB_REF_NAME already has a release (published from a draft): nothing to build"
-              echo build=false >> "$GITHUB_OUTPUT"; exit 0
+              echo "build=false" >> "$GITHUB_OUTPUT"; exit 0
             fi
             echo "build=true" >> "$GITHUB_OUTPUT"; echo "mac=true" >> "$GITHUB_OUTPUT"; echo "ref=" >> "$GITHUB_OUTPUT"; echo "publish_tag=$GITHUB_REF_NAME" >> "$GITHUB_OUTPUT"; exit 0
           fi
@@ -62,7 +62,8 @@ jobs:
           if [ -n "$PUBLISH_TAG" ]; then
             [[ "$PUBLISH_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::publish_tag must match ^v[0-9]+\.[0-9]+\.[0-9]+$, not $PUBLISH_TAG"; exit 1; }
             if [ -n "$(release "$PUBLISH_TAG")" ]; then
-              echo "::error::Release $PUBLISH_TAG already exists"; exit 1
+              echo "::error::Release $PUBLISH_TAG already exists"
+              exit 1
             fi
             version=$(gh api "repos/$REPO/contents/app/package.json?ref=$GITHUB_SHA" --jq .content | base64 -d | jq -r .version)
             [ "v$version" = "$PUBLISH_TAG" ] || { echo "::error::The app at $GITHUB_SHA is $version, not ${PUBLISH_TAG#v}"; exit 1; }
@@ -95,11 +96,11 @@ jobs:
     runs-on: macos-26
     timeout-minutes: 120
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Xcode
         run: sudo xcode-select -s /Applications/Xcode_26.4.1.app && xcodebuild -version
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version-file: .nvmrc
           cache: pnpm
@@ -117,7 +118,7 @@ jobs:
           APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: |
-          if [ -n "$CSC_LINK" ] && [ -n "$APPLE_ID" ]; then
+          if [ -n "$CSC_LINK" ] || [ -n "$CSC_KEY_PASSWORD" ] || [ -n "$APPLE_ID" ] || [ -n "$APPLE_APP_SPECIFIC_PASSWORD" ] || [ -n "$APPLE_TEAM_ID" ]; then
             for v in CSC_LINK CSC_KEY_PASSWORD APPLE_ID APPLE_APP_SPECIFIC_PASSWORD APPLE_TEAM_ID; do
               [ -n "$(printenv "$v")" ] || { echo "::error::$v is missing: complete all 5 Apple signing/notarization secrets"; exit 1; }
             done
@@ -163,7 +164,7 @@ jobs:
       # model the catalog pins, the way a Mac runs it (Metal). A runner whose graphics can't do that says so and is
       # checked on the processor instead; every Mac also tries it on its own graphics before using it (setup.ts)
       - name: Parakeet model for the check (cached)
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ${{ runner.temp }}/parakeet
           key: parakeet-tdt-0.6b-v3-q8_0-35156454
@@ -200,7 +201,7 @@ jobs:
             [ -f "$f" ] || { echo "::error::$f is missing"; exit 1; }
           done
           grep -Fq 'Turcopoles-mac-arm64.zip' app/dist/latest-mac.yml || { echo "::error::latest-mac.yml doesn't name Turcopoles-mac-arm64.zip"; exit 1; }
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: turcopoles-mac
           path: |
@@ -233,7 +234,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           path: files
           merge-multiple: true
@@ -277,7 +278,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           path: files
           merge-multiple: true
@@ -305,6 +306,42 @@ jobs:
           gh release upload "$DRAFT" files/* --repo "$REPO"
           gh api "repos/$REPO/releases/$id" --jq '.assets[].name'
           echo "::notice::Added to the draft $DRAFT. Check it, then publish: gh release edit $DRAFT --draft=false --latest"
+
+  # the Microsoft Store gets the published release's Windows installer (app/scripts/store-update.sh, docs/building.md).
+  # Here rather than in a workflow on `release: published`, because a release this workflow publishes with
+  # GITHUB_TOKEN starts no other workflow. It also runs when a tag finds its release already published from a draft.
+  # A job of its own after publishing: a Store failure never holds up or undoes the GitHub release.
+  store:
+    needs: [plan, publish]
+    if: >-
+      always() &&
+      (needs.publish.result == 'success' ||
+        (github.event_name == 'push' && github.ref_type == 'tag' && needs.plan.result == 'success' && needs.plan.outputs.build == 'false'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Update the Microsoft Store
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          TAG: ${{ needs.plan.outputs.publish_tag || github.ref_name }}
+          MS_STORE_TENANT_ID: ${{ secrets.MS_STORE_TENANT_ID }}
+          MS_STORE_CLIENT_ID: ${{ secrets.MS_STORE_CLIENT_ID }}
+          MS_STORE_CLIENT_SECRET: ${{ secrets.MS_STORE_CLIENT_SECRET }}
+          MS_STORE_SELLER_ID: ${{ secrets.MS_STORE_SELLER_ID }}
+        run: |
+          for v in MS_STORE_TENANT_ID MS_STORE_CLIENT_ID MS_STORE_CLIENT_SECRET MS_STORE_SELLER_ID; do
+            if [ -z "${!v:-}" ]; then
+              echo "::notice::Microsoft Store update skipped: secrets not set"
+              exit 0
+            fi
+          done
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::Tag must match ^v[0-9]+\.[0-9]+\.[0-9]+$, not $TAG"; exit 1; }
+          gh release download "$TAG" --repo "$REPO" --pattern Turcopoles-windows-x64-setup.exe --dir "$RUNNER_TEMP"
+          bash app/scripts/store-update.sh "${TAG#v}" "$RUNNER_TEMP/Turcopoles-windows-x64-setup.exe"
 
   # ask Vercel to rebuild the site so the Updates page shows this release
   refresh-site:

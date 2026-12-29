@@ -35,3 +35,9 @@ export const modelsFolder = (): string => {
 
 /** Test mode: stand-ins for everything that needs a model, the microphone or a calendar */
 export const isFake = (): boolean => process.env.TURCOPOLES_FAKE === '1'
+
+/**
+ * A preview (preview.ts): test mode beside the Turcopoles that is really in use. What the two would share is left
+ * alone: no shortcut is taken from it, the keychain is not asked, and nothing is uploaded.
+ */
+export const isPreview = (): boolean => process.env.TURCOPOLES_PREVIEW === '1'

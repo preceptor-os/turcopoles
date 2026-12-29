@@ -69,7 +69,7 @@ describe("round 2: the reviewer's detector probe", () => {
   }
   const run = (me: Float32Array, them: Float32Array) => { const d = new EchoDetector(); feed(d, me, them); return d }
   // forty three-minute meetings: a few seconds of work, more when the other test files run beside it
-  it('three minutes of two people talking over each other, twenty times, never count as echo; nor a quiet mic', { timeout: 20_000 }, () => {
+  it('three minutes of two people talking over each other, twenty times, never count as echo; nor a quiet mic', { timeout: 30_000 }, () => {
     for (const meAmp of [0.2, 0.002]) {
       let flagged = 0
       for (let seed = 1; seed <= 20; seed++) { if (run(speech(180, seed * 104729 + 3, meAmp), speech(180, seed * 7919)).present()) flagged++ }
@@ -227,19 +227,19 @@ describe("round 5: the reviewer's probes: a real line of the person's is never h
   }
   const OWN = 'Let me check the budget numbers first'
   const THEIRS = 'we should look at the marketing plan before we decide'
-  it('A: the person talks over them, quietly (a quarter, a half, the same as the leak), unrelated words: kept', () => {
+  it('A: the person talks over them, quietly (a quarter, a half, the same as the leak), unrelated words: kept', { timeout: 20_000 }, () => {
     for (const q of [0.25, 0.5, 1]) for (let s = 1; s <= SEEDS; s++) {
       const T = WARM + 6, them = cat(speech(WARM, s * 7919), speech(6, s * 13 + 1)), own = at(speech(3, s * 31 + 5, 0.2 * LEAK * q), WARM + 1.5, T)
       expect(hidden(them, add(delay(them, LEAK, LAG), own), (WARM + 1.5) * 1000, (WARM + 4.5) * 1000, OWN, [{ text: THEIRS, startMs: WARM * 1000, endMs: (WARM + 6) * 1000 }]), `own/leak ${q} seed ${s}`).toBe(false)
     }
   })
-  it('C2: music with a lyrics line through the speakers, the person talks over it quietly: kept', () => {
+  it('C2: music with a lyrics line through the speakers, the person talks over it quietly: kept', { timeout: 20_000 }, () => {
     for (const q of [0.25, 0.5, 1]) for (let s = 1; s <= SEEDS; s++) {
       const T = WARM + 10, them = cat(speech(WARM, s * 7919), music(10, s)), own = at(speech(4, s * 31 + 5, 0.2 * LEAK * q), WARM + 3, T)
       expect(hidden(them, add(delay(them, LEAK, LAG), own), (WARM + 3) * 1000, (WARM + 7) * 1000, OWN, [{ text: 'la la la the night is young', startMs: WARM * 1000, endMs: (WARM + 10) * 1000 }]), `own/leak ${q} seed ${s}`).toBe(false)
     }
   })
-  it("F: a loud read-back right after their line, whisper's span starting half a second to two seconds early: kept", () => {
+  it("F: a loud read-back right after their line, whisper's span starting half a second to two seconds early: kept", { timeout: 20_000 }, () => {
     for (const early of [0.5, 1, 2]) for (let s = 1; s <= SEEDS; s++) {
       const T = WARM + 7, them = cat(speech(WARM, s * 7919), speech(3, s * 13 + 1), silence(4)), own = at(speech(3, s * 31 + 5, 0.2 * LEAK * 4), WARM + 3.2, T)
       expect(hidden(them, add(delay(them, LEAK, LAG), own), (WARM + 3.2 - early) * 1000, (WARM + 6.2) * 1000, 'Send you the report by Friday? Sure.', [{ text: 'can you send me the report by Friday', startMs: WARM * 1000, endMs: (WARM + 3) * 1000 }]), `${early} s early seed ${s}`).toBe(false)
@@ -276,7 +276,7 @@ describe("round 3: the reviewer's turn-taking probe (shortened)", () => {
     const tv = apply(speech(SEC, seed * 7919), tm), mv = apply(speech(SEC, seed * 104729 + 3), mm)
     return run(tv, add(mv, ...paths.map((l) => delayed(tv, gain, l))))
   }
-  it('people taking turns with headphones, even talking over each other a lot, never count as echo', () => {
+  it('people taking turns with headphones, even talking over each other a lot, never count as echo', { timeout: 20_000 }, () => {
     for (const overlap of [1, 4]) for (let seed = 1; seed <= 6; seed++) { const r = scene(seed, 0, [], overlap); expect(r.ever, `overlap ${overlap} seed ${seed}`).toBe(false) }
   })
   it('a leak at -16 dB with turns is heard, also over two paths', () => {
@@ -339,7 +339,7 @@ describe('#181: the mic track sits a steady way behind theirs (up to 2 s), not j
       expect(d.present(), `amp ${meAmp} seed ${seed}`).toBe(false)
     }
   })
-  it('their track carrying the person\'s own voice late (far-end echo) is not the mic copying them', () => {
+  it('their track carrying the person\'s own voice late (far-end echo) is not the mic copying them', { timeout: 20_000 }, () => {
     for (let seed = 1; seed <= 5; seed++) {
       const me = talk(MEET, seed * 104729 + 3)
       const them = add(talk(MEET, seed * 7919, 0.05), leak(me, 0.5, 600))

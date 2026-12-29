@@ -1,12 +1,14 @@
-import { projectRepository } from '../../../shared/project'
+import { projectRepository, projectWebsite } from '../../../shared/project'
 import type { UpdateStatus } from '../../../shared/types'
 
 /** Top to bottom. The corner button sits below the last item. */
-export const cornerRows = ['news', 'github', 'discord', 'shortcuts', 'feedback', 'settings', 'trash'] as const
+export const cornerRows = ['news', 'github', 'discord', 'ios', 'shortcuts', 'feedback', 'divider', 'shared-links', 'trash', 'settings'] as const
 export const cornerLinks = {
-  news: projectRepository + '/releases',
+  news: projectWebsite + '/updates',
   github: projectRepository,
-  discord: 'https://github.com/preceptor-os/turcopoles/issues',
+  discord: projectWebsite + '/discord',
+  /** the public TestFlight link to Turcopoles for iPhone and Apple Watch */
+  ios: 'https://testflight.apple.com/join/hRhjUzfx',
   feedback: projectRepository + '/issues/new',
 }
 

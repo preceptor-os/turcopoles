@@ -1,6 +1,6 @@
 # Third-party notices
 
-**Turcopoles** (`https://github.com/preceptor-os/turcopoles`) is an independent fork of [**Yogurt**](https://github.com/FrigadeHQ/yogurt) (`Copyright (c) 2026 Frigade`, MIT License — see [LICENSE](LICENSE)), anchored on upstream release `v0.3.109` (`c04c56a8a9abbaf59c936634066f0123c5e3046e`). It includes or uses third-party software under their respective licences.
+**Turcopoles** (`https://github.com/preceptor-os/turcopoles`) is an independent fork of [**Yogurt**](https://github.com/FrigadeHQ/yogurt) (`Copyright (c) 2026 Frigade`, MIT License — see [LICENSE](LICENSE)), anchored on upstream release `v0.3.126` (`c8240fe9d02d4edf8d50da77e64aee464ad70f91`). It includes or uses third-party software under their respective licences.
 
 - Licence texts for bundled and statically linked code are in [app/resources/licenses](app/resources/licenses). Installers ship them in a `licenses` folder.
   - Fonts: Bricolage Grotesque (OFL).

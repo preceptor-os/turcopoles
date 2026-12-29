@@ -1,6 +1,6 @@
 # Turcopoles
 
-> **Aviso de Fork Independente:** O **Turcopoles** é um fork independente e soberano do [**Yogurt**](https://github.com/FrigadeHQ/yogurt), criado originalmente pela [**Frigade**](https://frigade.com), ancorado na tag upstream [`v0.3.109`](https://github.com/FrigadeHQ/yogurt/releases/tag/v0.3.109) (commit `c04c56a8`, licença MIT) e mantido pela organização [**Preceptor OS**](https://github.com/preceptor-os).
+> **Aviso de Fork Independente:** O **Turcopoles** é um fork independente e soberano do [**Yogurt**](https://github.com/FrigadeHQ/yogurt), criado originalmente pela [**Frigade**](https://frigade.com), ancorado na tag upstream [`v0.3.126`](https://github.com/FrigadeHQ/yogurt/releases/tag/v0.3.126) (commit `c8240fe9`, licença MIT) e mantido pela organização [**Preceptor OS**](https://github.com/preceptor-os).
 >
 > O Turcopoles utiliza a identidade visual do Preceptor OS (emblema Beaucéant e tema carmesim), **não possui afiliação nem endosso da Frigade**, e não baixa atualizações ou releases do repositório da FrigadeHQ. As releases e feeds oficiais deste fork são publicados em [`preceptor-os/turcopoles`](https://github.com/preceptor-os/turcopoles/releases). Veja [Créditos e Atribuição ao Projeto Original](#créditos-e-atribuição-ao-projeto-original) e [`SOBERANO.md`](SOBERANO.md) para detalhes.
 
@@ -250,7 +250,7 @@ Os dados das reuniões ficam no seu computador, e o Turcopoles acessa a internet
 ## Créditos e Atribuição ao Projeto Original
 
 - **Projeto original:** [**Yogurt (`FrigadeHQ/yogurt`)**](https://github.com/FrigadeHQ/yogurt), criado e desenvolvido originalmente pela [**Frigade**](https://frigade.com).
-- **Base upstream:** Ancorado na release [`v0.3.109`](https://github.com/FrigadeHQ/yogurt/releases/tag/v0.3.109) (commit `c04c56a8a9abbaf59c936634066f0123c5e3046e`).
+- **Base upstream:** Ancorado na release [`v0.3.126`](https://github.com/FrigadeHQ/yogurt/releases/tag/v0.3.126) (commit `c8240fe9d02d4edf8d50da77e64aee464ad70f91`).
 - **Licença e copyright:** Distribuído sob a [licença MIT](LICENSE) (`Copyright (c) 2026 Frigade`). Todos os avisos de direitos autorais, textos de licença e atribuições de terceiros originais permanecem preservados em [LICENSE](LICENSE) e [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 - **Manutenção independente:** O **Turcopoles** é mantido de forma independente pela organização [**Preceptor OS**](https://github.com/preceptor-os), sem afiliação ou endosso da Frigade.
 

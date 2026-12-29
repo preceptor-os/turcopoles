@@ -12,7 +12,9 @@ export type AxNode = { r: string; s?: string; d?: string; t?: string; v?: string
 export type AxWindow = { title?: string; id?: string; tree: AxNode; minimized?: boolean }
 export type CallKind = 'zoom' | 'teams' | 'meet' | 'webex'
 /** byMute: `speaking` is only the one other person not muted (Teams meetings mark nobody), not a mark of the app */
-export type CallReading = { speaking: string[]; participants: string[]; me: string | null; byMute?: boolean }
+export type CallReading = { speaking: string[]; participants: string[]; me: string | null; byMute?: boolean
+  /** Zoom's tiles that say unmuted: who might be talking, matched to voices after the meeting (voices/unmuted.ts) */
+  unmuted?: string[] }
 
 // A role has two names: macOS Accessibility says AXTabGroup, AXStaticText, AXRow, AXOutline; AT-SPI (Linux) says
 // page tab, label/static/text, table row/list item, tree table/table/list. The rules below know both. Windows's helper
@@ -51,6 +53,7 @@ const ZOOM = [
 ] as const
 const low = (s: string) => s.normalize('NFKC').toLocaleLowerCase().trim()
 const AUDIO = new Set(ZOOM.flatMap((l) => [low(l[0]), low(l[1])]))
+const UNMUTED = new Set(ZOOM.map((l) => low(l[0]))), MUTED = new Set(ZOOM.map((l) => low(l[1])))
 const ACTIVE = new Set(ZOOM.map((l) => low(l[2])))
 const TALKING = ZOOM.map((l) => l[3].normalize('NFKC').replace(/\s*[:：]$/, ''))
 const LISTS = new Set(ZOOM.map((l) => low(l[4])))
@@ -82,7 +85,7 @@ const cleanZoom = (raw: string): string | null => {
 }
 
 /** "Ana Ruiz, Computer audio unmuted, Video off, Active speaker" → Ana Ruiz, talking; null when it isn't a tile */
-export function zoomTile(description: string): { name: string; talking: boolean } | null {
+export function zoomTile(description: string): { name: string; talking: boolean; muted: boolean | null } | null {
   const fields = description.normalize('NFKC').split(/,\s*|、/)
   // Zoom writes the audio state straight after the name and the rest of the status after that, so the name is what
   // comes before that word and everything from it on is status, whatever it says. Keeping only the status words it
@@ -92,8 +95,11 @@ export function zoomTile(description: string): { name: string; talking: boolean 
   const state = fields.findIndex((f, i) => i > 0 && (AUDIO.has(low(f)) || AUDIO_ELSE.test(low(f)) || ACTIVE.has(low(f))))
   if (state < 1) return null
   const talking = fields.slice(state).some((f) => ACTIVE.has(low(f)))
+  // what the audio word says: unmuted, muted, or nothing either way (no audio connected, a phone)
+  const audio = low(fields[state])
+  const muted = UNMUTED.has(audio) ? false : MUTED.has(audio) ? true : null
   const name = cleanZoom(fields.slice(0, state).join(', '))
-  return name ? { name, talking } : null
+  return name ? { name, talking, muted } : null
 }
 
 // Linux's Zoom Workplace draws each video tile as a push button named "video item <name>", with " Active Speaker"
@@ -111,20 +117,25 @@ export function zoomLinuxTile(name: string): { name: string; talking: boolean } 
   return person ? { name: person, talking } : null
 }
 
+/** the participants panel's waiting room and group rows (Zoom 7.2.5's cell identifiers) */
+const ZOOM_NOT_IN_CALL = /WAITINGLIST|_Group$/
 const zoomCaption = (n: AxNode) => n.r === 'caption' || /caption|transcript/i.test(n.i ?? '')
   || /^(?:(?:closed|live|full) )?(?:captions?|transcript(?:ion)?)$/i.test(n.d ?? n.t ?? '')
 
-function readZoom(windows: AxWindow[]): CallReading {
+function readZoom(windows: AxWindow[], myNames: string[] = []): CallReading {
   const speaking: string[] = [], participants: string[] = []
+  const tiles: Array<{ name: string; talking: boolean; muted: boolean | null }> = []
   const linuxTiles: Array<{ name: string; talking: boolean }> = []
   let me: string | null = null
+  // a Mac's tiles (AXTabGroup), in the window's order: the order says who is talking
+  const macTiles: typeof tiles = []
   for (const w of windows) {
     walk(w.tree, (n, up) => {
       // the words are the description on a Mac and Linux, the name under UI Automation (Windows)
       const tileWords = n.d ?? n.t
       if (TAB_GROUP.has(n.r) && tileWords) {
         const tile = zoomTile(tileWords)
-        if (tile) { participants.push(tile.name); if (tile.talking) speaking.push(tile.name) }
+        if (tile) { participants.push(tile.name); tiles.push(tile); if (n.r === 'AXTabGroup') macTiles.push(tile); if (tile.talking) speaking.push(tile.name) }
       }
       // the Linux Zoom Workplace tile is a push button named "video item <name> [Active Speaker]"
       if (n.r === 'push button' || n.r === 'toggle button') {
@@ -146,6 +157,11 @@ function readZoom(windows: AxWindow[]): CallReading {
       }
       // a row of the participants list: its first text is the name, "(me)" on the person using Turcopoles
       if (ROW.has(n.r) && up.some((a) => OUTLINE.has(a.r) && LISTS.has(low(a.d ?? a.t ?? '')))) {
+        // the waiting room and the group rows ("Waiting Room (1)", "In the Meeting (2)") are no one in the call:
+        // counted, a call of two read as four for its first minute (#230)
+        let skip = false
+        walk(n, (x) => { if (x.i && ZOOM_NOT_IN_CALL.test(x.i)) skip = true })
+        if (skip) return
         let text: string | undefined
         walk(n, (x) => { if (!text && STATIC_TEXT.has(x.r)) text = x.v ?? x.t })
         if (!text) return
@@ -159,7 +175,24 @@ function readZoom(windows: AxWindow[]): CallReading {
   // The Linux view always says "Active Speaker" on the tile it is showing, even with one person in the call, so the
   // mark is trusted only with three or more tiles (the same threshold the Mac mark has).
   if (uniq(linuxTiles.map((t) => t.name)).length >= 3) for (const t of linuxTiles) if (t.talking) speaking.push(t.name)
-  return { speaking: uniq(speaking), participants: uniq(participants), me }
+  // Zoom 7.2.5 marks nobody as talking in words (#230: tiles and the panel say only name, audio, video on a live
+  // call), but it keeps the tile of whoever is talking last among the window's tiles, the one it draws the green
+  // border on. Trusted with three or more tiles, like the mark, and only when that tile says unmuted: muted, or no
+  // audio at all, is the order left from before and nobody talking.
+  if (!speaking.length && macTiles.length >= 3 && macTiles.at(-1)!.muted === false) speaking.push(macTiles.at(-1)!.name)
+  // Where the order says nothing: a muted
+  // person can't be heard, so with exactly one other person unmuted the other side's sound is theirs, as in Teams
+  // meetings. Only once my own tile is known (the panel's "(me)", my name in Settings), with at least two others,
+  // every one saying muted or unmuted; a call of two is named by attribute's one-other-person rule already.
+  let byMute = false
+  const mine = (name: string) => (me != null && low(name) === low(me)) || myNames.some((m) => m && low(m) === low(name))
+  if (!speaking.length && tiles.some((t) => mine(t.name))) {
+    const others = tiles.filter((t) => !mine(t.name))
+    const open = others.filter((t) => t.muted === false)
+    if (others.length >= 2 && others.every((t) => t.muted !== null) && open.length === 1) { speaking.push(open[0].name); byMute = true }
+  }
+  const unmuted = uniq(tiles.filter((t) => t.muted === false).map((t) => t.name))
+  return { speaking: uniq(speaking), participants: uniq(participants), me, ...(byMute ? { byMute } : {}), ...(tiles.length ? { unmuted } : {}) }
 }
 
 // ---- Google Meet (in Chrome, Arc, Brave, Edge; Safari and Firefox too where they show the same tree) ----
@@ -174,12 +207,35 @@ const TILE_UP = 7
 /** text in Meet's window that is never a person: times, the meeting code, chat */
 const NOT_A_NAME = /^\d{1,2}[:.]\d{2}(\s?[AP]M)?$|^[a-z]{3}-[a-z]{4}-[a-z]{3}$|says in chat|^(AM|PM)$|^\d+$/i
 
-/** Meet's own words that stand alone like a name */
-const MEET_WORDS = new Set(['meet', 'reframe', 'captions', 'chat', 'people', 'activities', 'host controls', 'present', 'raise hand', 'reactions', 'recaptcha', 'upgrade'])
+/** Google marks what people typed (a name) "notranslate", so Translate leaves it; Meet's own words, which it translates
+ * into each language, never carry it. Not yet seen in a real tree, so it counts only on a page that uses it somewhere:
+ * there only text under that mark can be a name, and a page without it is read as before. */
+const MEET_NAME_MARK = 'notranslate'
+/** Meet's own words that stand alone like a name, English only. The People panel's section headings are written in capitals
+ * ("IN THE MEETING"), so every word starts with one; any case of these is never a person. The fallback for Meet as
+ * Chrome reads it today, kept until the name mark is seen in a real tree (#392); then it can go. */
+const MEET_WORDS = new Set(['meet', 'reframe', 'captions', 'chat', 'people', 'activities', 'host controls', 'present', 'raise hand', 'reactions', 'recaptcha', 'upgrade',
+  'in the meeting', 'contributors', 'waiting to join', 'raised hands', 'hands raised', 'viewers', 'meeting host', 'host', 'co-host', 'admit', 'deny',
+  // the words on a tile's own controls (#355: "Mute" was given lines of the transcript)
+  'mute', 'unmute', 'muted', 'unpin', 'remove',
+  // the badges Meet shows while it transcribes or records
+  'transcribing', 'recording'])
+/** a control: its text is its label, never a name (Close, Mute, in whatever language) */
+const CONTROL = new Set(['AXButton', 'AXLink', 'AXMenuItem', 'AXCheckBox', 'AXRadioButton', 'AXPopUpButton', 'AXMenuButton', 'AXTab',
+  'push button', 'toggle button', 'link', 'menu item', 'check box', 'radio button', 'combo box', 'button'])
 /** the chat panel: its messages stand alone like names (a one-word message, "lightsage", was taken for a person) */
 const MEET_CHAT = /\b(chat|messages?)\b/i
 /** the window and the page carry the meeting's name ("Weekly chat"): only what's inside them is checked for the chat panel */
 const MEET_PAGE = new Set(['AXWindow', 'AXWebArea', 'frame', 'document web', 'window'])
+/** a web page in the window. The window's title is the front tab's when it was listed, but the tree read can hold another
+ * tab's page (the tab switched meanwhile, or a browser that keeps every tab's page): only a page titled Meet, or with no
+ * title of its own, is read (a Windows call of three added "Mail", "Labels", "World Clock" from other tabs) */
+const PAGE = new Set(['AXWebArea', 'document web'])
+const otherPage = (up: AxNode[]) => {
+  const page = [...up].reverse().find((a) => PAGE.has(a.r))
+  const title = page?.t ?? page?.d
+  return !!title && !/\bMeet\b/.test(title)
+}
 /** lowercase words that sit inside real names: Ana María de la Cruz, Ludwig van Beethoven */
 const PARTICLES = new Set(['de', 'del', 'della', 'der', 'den', 'di', 'da', 'das', 'do', 'dos', 'du', 'la', 'le', 'van', 'von', 'ter', 'ten', 'y', 'e', 'bin', 'binti', 'al', 'el', 'ibn', 'zu'])
 
@@ -191,7 +247,8 @@ const PARTICLES = new Set(['de', 'del', 'della', 'der', 'den', 'di', 'da', 'das'
  * wrong means Them for their lines, never another name.
  */
 function meetName(text: string): string | null {
-  const name = text.normalize('NFKC').replace(/\s*\((presenting|presentation|you)[^)]*\)\s*$/i, '').trim()
+  // what Meet writes in brackets after a name is its status, in every language ("(Presenting)", "(You)")
+  const name = text.normalize('NFKC').replace(/\s*\([^()]*\)\s*$/, '').trim()
   if (name.length < 2 || name.length > 60 || !/\p{L}/u.test(name) || NOT_A_NAME.test(name)) return null
   if (/\d|[?!…:/⌘]|\.\.|\s[-–—|]\s/.test(name) || MEET_WORDS.has(low(name))) return null
   const words = name.split(/\s+/)
@@ -214,8 +271,12 @@ function readMeet(windows: AxWindow[], o: { talkingClasses?: string[] }): CallRe
   for (const w of windows) {
     if (w.title && !/\bMeet\b/.test(w.title)) continue
     const skip = new Set((w.title ?? '').split(/\s+[-–—]\s+/).map(low))
+    let marked = false
+    walk(w.tree, (n) => { if (n.c?.includes(MEET_NAME_MARK)) marked = true })
     walk(w.tree, (n, up) => {
-      if (!STATIC_TEXT.has(n.r) || up.length < TILE_UP || up.some(isLive) || up.some((a) => !MEET_PAGE.has(a.r) && MEET_CHAT.test(a.d ?? a.t ?? ''))) return
+      if (!STATIC_TEXT.has(n.r) || up.length < TILE_UP || otherPage(up) || up.some(isLive) || up.some((a) => !MEET_PAGE.has(a.r) && MEET_CHAT.test(a.d ?? a.t ?? ''))) return
+      const tile = up.slice(-TILE_UP)
+      if (tile.some((a) => CONTROL.has(a.r)) || (marked && !tile.some((a) => a.c?.includes(MEET_NAME_MARK)))) return
       const text = n.v ?? n.t
       if (!text) return
       const name = meetName(text)
@@ -528,7 +589,7 @@ function readWebex(windows: AxWindow[]): CallReading {
 
 /** What the call app shows right now */
 export function readCall(kind: CallKind, windows: AxWindow[], o: { talkingClasses?: string[]; /** the person's own names (Settings, the computer's): they tell my own Teams tile in any language */ myNames?: string[] } = {}): CallReading {
-  return kind === 'zoom' ? readZoom(windows) : kind === 'meet' ? readMeet(windows, o) : kind === 'webex' ? readWebex(windows) : readTeams(windows, o.myNames)
+  return kind === 'zoom' ? readZoom(windows, o.myNames) : kind === 'meet' ? readMeet(windows, o) : kind === 'webex' ? readWebex(windows) : readTeams(windows, o.myNames)
 }
 
 /**
@@ -550,21 +611,24 @@ export function redact(text: string): string {
  * A short picture of the call window for main.log: role counts, then each element's role, id, classes and words.
  * main.log is pasted into public issues, so names, captions and titles never go in: only the app's own words do.
  */
-const MARKS = new Set([...MEET_TALKING_CLASSES, TEAMS_TALKING_CLASS])
+const MARKS = new Set([...MEET_TALKING_CLASSES, TEAMS_TALKING_CLASS, MEET_NAME_MARK])
 export function summarize(windows: AxWindow[], max = 60): string {
   const roles = new Map<string, number>()
   const lines: string[] = []
+  // how deep the copy went: the helper stops at 40, so a name below that can't be read
+  let deepest = 0
   for (const w of windows) {
     lines.push(`window "${redact(w.title ?? '')}"${w.id ? ` id=${w.id}` : ''}${w.minimized ? ' minimized' : ''}`)
     walk(w.tree, (n, up) => {
       roles.set(n.r, (roles.get(n.r) ?? 0) + 1)
+      deepest = Math.max(deepest, up.length)
       const said = texts(n).map(redact)
-      // an element carrying a talking mark shows too, words or not, so the log says where the marks sit (#112)
+      // an element carrying a talking mark or Meet's name mark shows too, words or not, so the log says where the marks sit (#112, #392)
       const mark = n.c?.some((c) => MARKS.has(c))
       // past the indent cap the depth is written out, since a Meet tile is told from the page by how deep its name is
       const indent = `${'  '.repeat(Math.min(up.length, 12))}${up.length > 12 ? `@${up.length} ` : ''}`
       if ((said.length || n.i || mark) && lines.length < max) lines.push(`${indent}${n.r}${n.i ? `#${n.i}` : ''}${said.map((x) => ` ${JSON.stringify(x)}`).join('')}${n.c?.length ? ` .${n.c.slice(0, 6).join('.')}` : ''}`)
     })
   }
-  return [`roles: ${[...roles].sort((a, b) => b[1] - a[1]).map(([r, n]) => `${r}=${n}`).join(' ')}`, ...lines].join('\n')
+  return [`roles: ${[...roles].sort((a, b) => b[1] - a[1]).map(([r, n]) => `${r}=${n}`).join(' ')}; deepest ${deepest}`, ...lines].join('\n')
 }
