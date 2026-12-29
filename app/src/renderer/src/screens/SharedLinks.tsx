@@ -10,6 +10,7 @@ import { useScrollMemory } from '../useScrollMemory'
 import { installSharedLinkHover } from '../sharedLinkHover'
 import { osWords } from '../keys'
 import { t } from '../../../shared/i18n'
+import { projectRepository } from '../../../shared/project'
 import type { SharedLink } from '../../../shared/sharing'
 
 const BATCH_SIZE = 40
@@ -56,7 +57,7 @@ export function SharedLinks() {
     {failed && <InlineError testId="shared-links-error" retry={reload} />}
     <LoadingContent pending={!records && !failed} testId="shared-links-loading" skeleton={<MeetingListLoading grouped={false} />} className={empty ? 'library-load' : undefined}>
       {empty ? <LibraryEmpty testId="shared-links-none" icon={<Link size={28} aria-hidden="true" />} title={t('Share a meeting with a link')}
-        description={<>{t('Click Share on a meeting. Notes are encrypted before they leave your computer.')} <a className="text-action" href="https://turcopoles.so/sharing" target="_blank" rel="noopener noreferrer">{t('Learn more')}</a></>} /> : !!records?.length && <>
+        description={<>{t('Click Share on a meeting. Notes are encrypted before they leave your computer.')} <a className="text-action" href={`${projectRepository}/blob/main/SOBERANO.md`} target="_blank" rel="noopener noreferrer">{t('Learn more')}</a></>} /> : !!records?.length && <>
       <div className="links-tools"><div className="links-controls"><div className="citation-tabs links-tabs" role="tablist" aria-label={t('Sharing status')} onKeyDown={event => {
         if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return
         event.preventDefault(); const next = event.key === 'Home' ? 'open' : event.key === 'End' ? 'ended' : scope === 'open' ? 'ended' : 'open'

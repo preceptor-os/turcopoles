@@ -1,12 +1,11 @@
 import { useEffect, useId, useLayoutEffect, useRef } from 'react';
 import { createMotion, setReal, shapeAt, stepMotion, DROPS, SET_SECONDS } from '../../../shared/downloadBlob';
-import icon from '../../../../build/AppIcon.icon/icon.json';
-import { MARK, MARK_FIT } from '../../../shared/logo';
+import { CROSS } from '../../../shared/logo';
 import { useReducedMotion } from '../motion';
-// Onboarding always uses the app icon's standard appearance.
-const srgb = (fill: string) => `color(srgb ${fill.slice(5).split(',').slice(0, 3).join(' ')})`;
-const [faceStart, faceEnd] = icon['fill-specializations'][0].value['linear-gradient'].map(srgb);
-const markFill = srgb(icon.groups[0].layers[0]['fill-specializations'][0].value.solid);
+// Sovereign crimson face and white Beaucéant cross.
+const faceStart = '#E02838';
+const faceEnd = '#8F111B';
+const markFill = '#FFFFFF';
 
 /** Only the mass is filtered. The mark stays crisp as the icon takes shape. */
 export function DownloadBlob({ fraction, paused = false, onShown }: {
@@ -147,9 +146,9 @@ export function DownloadBlob({ fraction, paused = false, onShown }: {
             </g>
             <g className="mark-motion" transform="translate(120 120)">
                 <g className="crisp-mark" transform="scale(0.3898305084745763) translate(-128 -128)">
-                    <g transform="translate(52.10208070530504 52.10208070530504) scale(1.5179583858938992)"
+                    <g transform="translate(52 52) scale(2.4)"
                         fill={markFill} filter={`url(#${id}-shadow)`}>
-                        <path d={MARK} transform={MARK_FIT} fillRule="evenodd" />
+                        <path d={CROSS} fill={markFill} />
                     </g>
                 </g>
             </g>

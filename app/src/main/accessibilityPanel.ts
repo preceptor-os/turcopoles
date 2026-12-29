@@ -1,6 +1,6 @@
 import { app, nativeImage, screen, type BrowserWindow, type Rectangle } from 'electron'
 import { dirname, join } from 'node:path'
-import standardIcon from '../renderer/src/assets/app-icons/mac-default.png?inline'
+import standardIcon from '../../build/icons/128x128.png?inline'
 import { floatOverFullScreen } from './float'
 import type { HelperWatchProc } from './micWatch'
 import { isFake } from './paths'

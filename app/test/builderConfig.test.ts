@@ -1,7 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
-import { APP_ICON_ALTERNATES } from '../src/shared/appIcon'
 
 // Windows checks the file out with CRLF line endings
 const config = readFileSync(join(__dirname, '../electron-builder.yml'), 'utf8').replaceAll('\r\n', '\n')
@@ -37,17 +36,36 @@ it('ships the compact and titled Mac tray templates at both display scales', () 
   }
 })
 
-it('ships every app icon choice for the Dock and for windows', () => {
+it('ships the sovereign Beaucéant icons and Templar installer artwork without legacy Yogurt icon directories', () => {
   const block = (name: string) => config.match(new RegExp(`^${name}:\\n((?:  .*\\n|\\n)*)`, 'm'))?.[1] ?? ''
-  expect(config.split(/^electronFuses:$/m)[0]).toContain('{ from: resources/app-icons, to: app-icons }')
-  expect(block('mac')).toContain('icon: build/AppIcon.icon')
-  expect(existsSync(join(__dirname, '../build/AppIcon.icon/icon.json'))).toBe(true)
-  for (const name of ['dynamic-light', 'dynamic-dark', ...Object.keys(APP_ICON_ALTERNATES)]) {
-    expect(existsSync(join(__dirname, '../resources/app-icons', `${name}.png`))).toBe(true)
-    expect(existsSync(join(__dirname, '../src/renderer/src/assets/app-icons', `${name}.png`))).toBe(true)
-  }
+  expect(config.split(/^electronFuses:$/m)[0]).not.toContain('resources/app-icons')
+  expect(existsSync(join(__dirname, '../resources/app-icons'))).toBe(false)
+  expect(existsSync(join(__dirname, '../build/AppIcon.icon'))).toBe(false)
+
+  expect(block('mac')).toContain('icon: build/icon.icns')
+  expect(existsSync(join(__dirname, '../build/icon.icns'))).toBe(true)
   expect(block('win')).toContain('icon: build/icon.png')
+  expect(existsSync(join(__dirname, '../build/icon.png'))).toBe(true)
   expect(block('linux')).toContain('icon: build/icons')
+
+  expect(block('nsis')).toContain('installerSidebar: build/installerSidebar.bmp')
+  expect(block('nsis')).toContain('uninstallerSidebar: build/installerSidebar.bmp')
+  const sidebarPath = join(__dirname, '../build/installerSidebar.bmp')
+  expect(existsSync(sidebarPath)).toBe(true)
+  const bmp = readFileSync(sidebarPath)
+  expect(bmp.subarray(0, 2).toString('ascii')).toBe('BM')
+  expect(bmp.readInt32LE(18)).toBe(164)
+  expect(Math.abs(bmp.readInt32LE(22))).toBe(314)
+  expect(bmp.readUInt16LE(28)).toBe(24)
+  expect(bmp.readUInt32LE(30)).toBe(0)
+
+  const dmgSvg = readFileSync(join(__dirname, '../build/dmg-background.svg'), 'utf8')
+  expect(dmgSvg).not.toMatch(/#B49AF5|#7142E8/i)
+  expect(dmgSvg).toMatch(/#C81D2A/i)
+  for (const [file, w, h] of [['background.png', 660, 400], ['background@2x.png', 1320, 800]] as const) {
+    const png = readFileSync(join(__dirname, '../build', file))
+    expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([w, h])
+  }
 })
 
 it("only Windows and Linux carry the colour tray icons (the Mac's package keeps its own files)", () => {

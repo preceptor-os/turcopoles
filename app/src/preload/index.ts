@@ -414,8 +414,6 @@ const api: TurcopolesApi = {
       ipcRenderer.on('settings:notch-available', on)
       return () => { ipcRenderer.off('settings:notch-available', on) }
     },
-    setAppIcon: value => ipcRenderer.invoke('settings:app-icon', value),
-    onAppIcon: cb => { const f = (_e: unknown, value: import('../shared/appIcon').AppIcon) => cb(value); ipcRenderer.on('settings:app-icon', f); return () => { ipcRenderer.off('settings:app-icon', f) } },
     setAppVisibility: (choice) => ipcRenderer.invoke('settings:visibility', choice),
     setOpenAtLogin: (on) => ipcRenderer.invoke('settings:login', on),
     setName: (name) => ipcRenderer.invoke('settings:name', name),

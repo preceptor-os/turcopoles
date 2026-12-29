@@ -901,3 +901,102 @@ describe('optional better notes model', () => {
     expect(c.state.notesUpgradeChanging).toBeUndefined()
   })
 })
+
+describe('manual local catalog LLM selector', () => {
+  const qwenBuild = catalog.models.find(m => m.id === 'qwen3-1.7b')!.builds[0]
+  const qwenId = `qwen3-1.7b/${qwenBuild.quant}`
+  const qwenUrl = qwenBuild.url
+  const starterModel = catalog.models.find(m => m.id === 'turcopoles-notes-e4b')!
+  const starterId = `${starterModel.id}/${starterModel.builds[0].quant}`
+  const recModel = catalog.models.find(m => m.id === 'gemma-4-26b-a4b')!
+  const recId = `${recModel.id}/${recModel.builds[0].quant}`
+
+  it('lists all catalog GGUF builds with installation status and hardware recommendation', async () => {
+    const { c } = setup()
+    expect(c.localCatalogModels()).toEqual([])
+    await c.start(); await c.idle()
+    expect(c.recommendedLocalModelId()).toBe(recId)
+    const models = c.localCatalogModels()
+    const totalBuilds = catalog.models.reduce((n, m) => n + m.builds.length, 0)
+    expect(models).toHaveLength(totalBuilds)
+    expect(models.find(m => m.id === starterId)).toEqual({
+      id: starterId,
+      name: starterModel.name,
+      bytes: Math.round(starterModel.builds[0].sizeGB * 1e9),
+      installed: true,
+      recommended: false,
+    })
+    expect(models.find(m => m.id === recId)).toEqual({
+      id: recId,
+      name: recModel.name,
+      bytes: Math.round(recModel.builds[0].sizeGB * 1e9),
+      installed: true,
+      recommended: true,
+    })
+    expect(models.find(m => m.id === qwenId)).toMatchObject({
+      id: qwenId,
+      installed: false,
+      recommended: false,
+    })
+  })
+
+  it('starts directly with a manually selected catalog model without scheduling an automatic upgrade', async () => {
+    const first = setup({ localModelId: () => qwenId })
+    await first.c.start(); await first.c.idle()
+    expect(first.rec.asked).toContain(qwenUrl)
+    expect(first.rec.asked).not.toContain(starterUrl)
+    expect(first.rec.asked).not.toContain(bigUrl)
+    expect(first.c.notesPath()).toContain(name(qwenUrl))
+    expect(first.c.installed()?.recommendedLlm).toBeUndefined()
+    expect(first.c.state.notesUpgradeBytes).toBeUndefined()
+
+    const again = setup({ modelsDir: first.root, localModelId: () => qwenId })
+    await again.c.start()
+    expect(again.c.notesPath()).toContain(name(qwenUrl))
+    expect(again.c.installed()?.recommendedLlm).toBeUndefined()
+    await again.c.idle()
+    expect(again.rec.asked).toEqual([])
+  })
+
+  it('switches between manual catalog builds and automatic mode, aborting active upgrades and rejecting invalid ids', async () => {
+    const rec = recorder(u => u === bigUrl)
+    const { c } = setup({ download: rec.deps })
+    await c.start()
+    await vi.waitFor(() => expect(rec.asked).toContain(bigUrl))
+
+    expect(await c.selectLocalModel('not-in-catalog/Q4_0')).toBe(false)
+
+    // Release blocked transfer on abort so selectLocalModel can settle cleanly
+    rec.release()
+    expect(await c.selectLocalModel(qwenId)).toBe(true)
+    await c.idle()
+    expect(c.notesPath()).toContain(name(qwenUrl))
+    expect(c.installed()?.recommendedLlm).toBeUndefined()
+    expect(c.state.notesUpgradeBytes).toBeUndefined()
+    expect(c.localCatalogModels().find(m => m.id === qwenId)?.installed).toBe(true)
+
+    // Switching to an already-installed build activates immediately with zero new downloads
+    const countBefore = rec.asked.length
+    expect(await c.selectLocalModel(starterId)).toBe(true)
+    await c.idle()
+    expect(c.notesPath()).toContain(name(starterUrl))
+    expect(rec.asked).toHaveLength(countBefore)
+
+    // Switching back to automatic mode with starter already on disk resumes the recommended upgrade
+    const autoController = new SetupController({
+      getHardware: async () => m1max,
+      getCatalog: async () => catalog,
+      modelsDir: (c as unknown as { deps: SetupDeps }).deps.modelsDir,
+      download: recorder().deps,
+      sha256Override: 'FAKE',
+      retryDelaysMs: [0],
+      localModelId: () => qwenId,
+    })
+    await autoController.start(); await autoController.idle()
+    expect(autoController.notesPath()).toContain(name(qwenUrl))
+    expect(await autoController.selectLocalModel('')).toBe(true)
+    await autoController.idle()
+    expect(autoController.notesPath()).toContain(name(bigUrl))
+    expect(autoController.state.notesUpgradeInstalled).toBe(true)
+  })
+})

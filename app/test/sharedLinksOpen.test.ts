@@ -109,7 +109,7 @@ it('explains sharing only after a successful empty list, without status tabs or 
   const empty = tree.find(el => el.props.testId === 'shared-links-none')!
   expect(empty.props.description.props.children[0]).toBe('Click Share on a meeting. Notes are encrypted before they leave your computer.')
   expect(elements(empty.props.description).find(el => el.type === 'a')?.props).toEqual({
-    className: 'text-action', href: 'https://turcopoles.so/sharing', target: '_blank', rel: 'noopener noreferrer', children: 'Learn more',
+    className: 'text-action', href: 'https://github.com/preceptor-os/turcopoles/blob/main/SOBERANO.md', target: '_blank', rel: 'noopener noreferrer', children: 'Learn more',
   })
   expect(empty.props.children).toBeUndefined()
   expect(tree.some(el => el.props.role === 'tablist' || el.props.role === 'tabpanel' || el.props.className === 'trash-note')).toBe(false)

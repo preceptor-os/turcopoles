@@ -1,5 +1,4 @@
 import { SettingsActions, SettingsStatus, SettingsChoices, SettingsSelect, SettingsLabel, SettingsInfo, SettingsDetailLink, titleOnOverflow } from '../components/SettingsKit'
-import { AppIconPicker } from '../components/AppIconPicker'
 import { DictationSettings } from '../components/DictationSettings'
 import { MicShortcutSetting } from '../components/MicShortcutSetting'
 import { RecordingShortcutSetting } from '../components/RecordingShortcutSetting'
@@ -31,7 +30,6 @@ import { MicMenu } from '../components/MicMenu'
 import { SettingsToggle } from '../components/SettingsToggle'
 import { VoiceModelStatus } from '../components/VoiceModelStatus'
 import { CalendarSettings } from '../components/CalendarSettings'
-import { PhoneSettings } from '../components/PhoneSettings'
 import { supportedKinds } from '../../../shared/platform'
 import { Swap, SwapText } from '../components/Swap'
 import { spokenLanguageName } from '../../../shared/spoken'
@@ -311,11 +309,6 @@ export function Settings({ revision = 0, indexing = false, focus }: { revision?:
               await window.turcopoles.settings.setShowNextMeeting(on)
               setPrefs(p => p && { ...p, showNextMeeting: on })
             }, 'settings-next-meeting-retry')} />
-            {prefs && (!onMac() || prefs.appVisibility === 'both' || prefs.appVisibility === 'dock') && <AppIconPicker value={prefs.appIcon} busy={general.busy('settings-app-icon-retry')}
-              onValueChange={value => general.save(async () => {
-                await window.turcopoles.settings.setAppIcon(value)
-                setPrefs(p => p && { ...p, appIcon: value })
-              }, 'settings-app-icon-retry')} />}
           </LoadingContent></div></section>
           <section aria-labelledby="settings-recording-visibility-heading">
           <h2 id="settings-recording-visibility-heading" className="settings-section-heading">{t('Recording visibility')}</h2>
@@ -364,8 +357,8 @@ export function Settings({ revision = 0, indexing = false, focus }: { revision?:
           </div>
           <AboutTurcopoles />
           <p className="settings-description settings-legal">
-            <a data-settings-item className="text-action" href="https://turcopoles.so/terms" target="_blank" rel="noopener noreferrer">{t('Terms of Service')}</a>
-            <a data-settings-item className="text-action" href="https://turcopoles.so/privacy" target="_blank" rel="noopener noreferrer">{t('Privacy Policy')}</a>
+            <a data-settings-item className="text-action" href="https://github.com/preceptor-os/turcopoles/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">{t('Terms of Service')}</a>
+            <a data-settings-item className="text-action" href="https://github.com/preceptor-os/turcopoles/blob/main/SOBERANO.md" target="_blank" rel="noopener noreferrer">{t('Privacy Policy')}</a>
           </p>
         </>)}
         {page('recording', () => <>
@@ -459,7 +452,6 @@ export function Settings({ revision = 0, indexing = false, focus }: { revision?:
           {window.turcopoles.capabilities.calendar && <SettingsDetailLink section="connections" detail="calendars" label={t('Calendars')} description={t('Turcopoles reads these calendars and never changes them.')} value={calendar && (calendar === 'error' ? t('Unavailable') : calendar === 'granted' ? t('On') : t('Off'))} />}
           {(!detail || indexing) && <AiApps summary />}
           </div>
-          {(!detail || indexing) && <PhoneSettings />}
         </>)}
         {page('models', () => <ModelsSettings />)}
         {page('import', () => <ImportSettings />)}

@@ -4,6 +4,13 @@
  */
 export const NOTES_AI_KINDS = ['local', 'claude', 'codex', 'ollama', 'lmstudio', 'server'] as const
 export type NotesAiKind = typeof NOTES_AI_KINDS[number]
+export type LocalCatalogModel = {
+  id: string
+  name: string
+  bytes: number
+  installed: boolean
+  recommended?: boolean
+}
 /** url and model: a server's (Ollama and LM Studio have their own address); a key goes from Settings to main, never back */
 export type NotesAi = { kind: NotesAiKind; url?: string; model?: string }
 export type NotesAiState = {
@@ -13,7 +20,14 @@ export type NotesAiState = {
   models: Partial<Record<'ollama' | 'lmstudio', string[]>>
   /** the local notes models: kept (in use, or as a backup) and their size, or the size to download them again */
   /** downloads: what switching back to this computer would download first, in order (none while kept) */
-  local: { kept: boolean; bytes: number; downloads: { name: string; bytes: number }[] }
+  local: {
+    kept: boolean
+    bytes: number
+    downloads: { name: string; bytes: number }[]
+    selectedModel?: string
+    recommendedModel?: string
+    catalogModels?: LocalCatalogModel[]
+  }
   /** what went wrong with the chosen one, in plain words */
   problem?: string
 }

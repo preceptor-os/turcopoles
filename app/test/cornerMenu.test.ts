@@ -45,10 +45,10 @@ afterEach(() => vi.unstubAllGlobals())
 
 it('groups workspace destinations below help and keeps a downloaded update closest to the trigger', () => {
   mount(); notify(ready); render()
-  expect(cornerRows).toEqual(['news','github','discord','ios','shortcuts','feedback','divider','shared-links','trash','settings'])
+  expect(cornerRows).toEqual(['news','github','shortcuts','feedback','divider','shared-links','trash','settings'])
   const rows = nodes(tree).filter(n => n.type === Menu.Item || n.type === Menu.LinkItem || n.type === Menu.Separator)
   expect(rows.slice(0,-1).map(n => n.type === Menu.Separator ? 'divider' : n.props.label)).toEqual([
-    "What's new", 'Star us on GitHub', 'Join Discord', 'iOS and Watch beta', 'Keyboard shortcuts', 'Send feedback',
+    "What's new", 'Star us on GitHub', 'Keyboard shortcuts', 'Send feedback',
     'divider', 'Shared links', 'Trash', 'Settings',
   ])
   const items = nodes(tree).filter(n => n.type === Menu.Item || n.type === Menu.LinkItem)
@@ -63,8 +63,8 @@ it('groups workspace destinations below help and keeps a downloaded update close
   }
   expect(nodes(tree).filter(n => n.type === 'kbd').map(n => n.props.children)).toEqual(['⌘/', '⌘3', '⌘,'])
   expect(links.map(n => n.props.href)).toEqual([
-    'https://github.com/preceptor-os/turcopoles/updates', 'https://github.com/preceptor-os/turcopoles', 'https://github.com/preceptor-os/turcopoles/discord',
-    'https://testflight.apple.com/join/hRhjUzfx', 'https://github.com/preceptor-os/turcopoles/issues/new',
+    'https://github.com/preceptor-os/turcopoles/releases', 'https://github.com/preceptor-os/turcopoles',
+    'https://github.com/preceptor-os/turcopoles/issues/new',
   ])
   expect(props('settings-open')!['aria-current']).toBe('page')
   const focus = vi.fn()

@@ -11,9 +11,9 @@ import { ShortcutKeys } from './ShortcutKeys'
 import { shortcutLabel, type DictationView } from '../../../shared/dictation'
 import { onMac } from '../keys'
 import { motion, useReducedMotion } from '../motion'
-import ninaPhoto from '../assets/onboarding/nina.webp'
-import lincolnPhoto from '../assets/onboarding/lincoln.webp'
-import mayaPhoto from '../assets/onboarding/maya.webp'
+import preceptorPhoto from '../assets/onboarding/preceptor.webp'
+import chroniclerPhoto from '../assets/onboarding/chronicler.webp'
+import seneschalPhoto from '../assets/onboarding/seneschal.webp'
 
 /*
  * The first run's pictures, built from the app's own surfaces so they match both themes. Each shows what its screen
@@ -26,8 +26,8 @@ const d = (i: number) => ({ ['--i' as string]: i })
 
 // A build without the optional motion clips uses the same posters as reduced motion.
 const clips = import.meta.glob<string>('../assets/onboarding/*.webm', { eager: true, query: '?url', import: 'default' })
-const nina = { name: 'Nina', photo: ninaPhoto, clip: clips['../assets/onboarding/nina.webm'] }
-const maya = { name: 'Maya', photo: mayaPhoto, clip: clips['../assets/onboarding/maya.webm'] }
+const preceptor = { name: 'Preceptor', photo: preceptorPhoto, clip: clips['../assets/onboarding/preceptor.webm'] }
+const seneschal = { name: 'Seneschal', photo: seneschalPhoto, clip: clips['../assets/onboarding/seneschal.webm'] }
 
 /** The clips are silent. Follow presented frames so a pause or a buffering video can't leave the meter running. */
 export function playCallClip(video: HTMLVideoElement, role: 'speaker' | 'listener', onSpeech?: (speaking: boolean) => void) {
@@ -73,14 +73,14 @@ function CallWindow({ welcome = false }: { welcome?: boolean }) {
   const speakerClip = useCallback((video: HTMLVideoElement | null) => {
     if (video) return playCallClip(video, 'speaker', welcome ? setSpeaking : undefined)
   }, [welcome])
-  const you = { name: t('You'), photo: lincolnPhoto, clip: clips['../assets/onboarding/lincoln.webm'] }
-  const people = welcome ? [nina, you] : [nina, you, maya]
+  const you = { name: t('You'), photo: chroniclerPhoto, clip: clips['../assets/onboarding/chronicler.webm'] }
+  const people = welcome ? [preceptor, you] : [preceptor, you, seneschal]
   return <div className="ob-call">
     <div className="ob-call-grid">
-      {people.map(person => <div key={person.photo} className="ob-tile" data-talking={person === nina}>
+      {people.map(person => <div key={person.photo} className="ob-tile" data-talking={person === preceptor}>
         {reduced || !person.clip
           ? <img src={person.photo} alt="" />
-          : <video ref={person === nina ? speakerClip : person === you ? listenerClip : undefined}
+          : <video ref={person === preceptor ? speakerClip : person === you ? listenerClip : undefined}
               src={person.clip} poster={person.photo} autoPlay muted loop playsInline />}
         <span className="ob-tile-name">{person.name}</span>
       </div>)}
@@ -200,9 +200,9 @@ function NoticeArt() {
 /** Why Accessibility: the names the call shows, and the same lines turning from Them into those names */
 export function SpeakerNamesArt() {
   const lines: { who?: string; text: string }[] = [
-    { who: nina.name, text: t("I'll send a draft by Friday.") },
+    { who: preceptor.name, text: t("I'll send a draft by Friday.") },
     { text: t("I'll review it that afternoon.") },
-    { who: maya.name, text: t('Then I can get the final copy ready for Tuesday.') },
+    { who: seneschal.name, text: t('Then I can get the final copy ready for Tuesday.') },
   ]
   return (
     <div data-testid="speaker-names-art" className="ob-scene ob-names">

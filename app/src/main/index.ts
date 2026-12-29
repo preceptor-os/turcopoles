@@ -1,6 +1,5 @@
 // first: a preview sets itself up before anything below reads how Turcopoles was started
 import './preview'
-import { appIconOf, type AppIcon } from '../shared/appIcon'
 import { isSpoken } from '../shared/spoken'
 import { createShareGuard, hiddenWhenSharing, newWindow } from './windows'
 import { watchDisplayNotch } from './displayNotch'
@@ -26,7 +25,6 @@ import { createNotificationPermission } from './notificationPermission'
 import { createRecordingReminder } from './recordingReminder'
 import { closeAction, keepMainWindow, sendTo } from './mainWindow'
 import { keepDockHidden, setDockVisible } from './dock'
-import { hookAppIcon } from './appIcon'
 import { titleBarOverlay, windowChrome } from './windowChrome'
 import { x11Relaunch } from './display'
 import { isAppRoute } from '../shared/routes'
@@ -227,7 +225,6 @@ let updateWidgetVisibility = () => {}
 let pillInBackground = () => false
 let isPillWindow = (_w: BrowserWindow) => false
 let detectionChanged = (_on: boolean) => {}
-let appIconChanged = (_value: AppIcon) => {}
 let recordingIndicatorChanged = (_value: RecordingIndicator) => {}
 let displayNotch: DisplayNotch | null = null
 let sendWidgetTranscript = (_channel: string, _value: unknown) => {}
@@ -243,12 +240,13 @@ function createWindow() {
   const remember = !isFake()
   const stateFile = join(userDataDir(), 'window.json')
   const place = placeWindow(remember ? loadWindowState(stateFile) : null, screen.getAllDisplays().map((d) => d.workArea), { width: 1100, height: 760, minWidth: 720, minHeight: 520 })
+  const windowIcon = process.platform !== 'darwin' ? linuxWindowIcon() : undefined
   win = newWindow({
     x: place.x, y: place.y, width: place.width, height: place.height, minWidth: 720, minHeight: 520,
     title: 'Turcopoles',
-    // Linux takes the dock and Alt+Tab icon from the window itself when no installed .desktop file claims it
-    // (an AppImage, or pnpm dev); without one the desktop shows a generic gear
-    ...(process.platform === 'linux' ? { icon: linuxWindowIcon() } : {}),
+    // Linux and Windows take the dock/taskbar and Alt+Tab icon from the window itself when no installed .desktop file
+    // or packaged exe resource claims it (an AppImage, or pnpm dev); without one the desktop shows a generic gear
+    ...(process.platform === 'linux' || (process.platform === 'win32' && windowIcon && existsSync(windowIcon)) ? { icon: windowIcon } : {}),
     ...windowChrome(process.platform, nativeTheme.shouldUseDarkColors),
     show: false,
     // hidden pages would otherwise pause timers and animations
@@ -340,6 +338,7 @@ function createSetup(): SetupController {
     },
     notesElsewhere: () => !!loadSettings(join(userDataDir(), 'settings.json')).notesAi,
     notesRemoved: () => loadSettings(join(userDataDir(), 'settings.json')).notesModelRemoved === true,
+    localModelId: () => loadSettings(join(userDataDir(), 'settings.json')).localNotesModel,
     cohereWanted,
   })
 }
@@ -810,11 +809,6 @@ function startDetection(refreshCalendarLinks: () => void, mics: ReturnType<typeo
 
 app.whenReady().then(() => {
   if (!primary) return
-  // Apply the saved icon before startup work or any window can show the bundle icon.
-  const iconSettings = loadSettings(join(userDataDir(), 'settings.json'))
-  let appIcon = appIconOf(iconSettings.appIcon)
-  const updateAppIcon = hookAppIcon({ show: !BACKGROUND, appIcon: () => appIcon, os: process.platform })
-  appIconChanged = value => { appIcon = value; updateAppIcon() }
   console.info('APP', `trusting ${systemCerts} certificates from the system on top of the built-in ones`)
   // #147: which start this was (login, an AI app, an update, the person), so a log says what opened Turcopoles
   const started = startReason({ argv: process.argv, env: process.env, parent: parentName(), openedAtLogin: openedAtLogin() })
@@ -882,7 +876,6 @@ app.whenReady().then(() => {
     speakersApartChanged: () => speakersApartChanged?.(),
     detectionChanged: on => detectionChanged(on),
     usedGranola,
-    appIconChanged: value => appIconChanged(value),
     recordingIndicatorChanged: value => recordingIndicatorChanged(value),
     notchAvailable: () => !!displayNotch,
     file: join(userDataDir(), 'settings.json'), permissions, kinds: supportedKinds(caps), os: platform,
@@ -894,8 +887,7 @@ app.whenReady().then(() => {
     setTrayVisible: (on) => menuBar?.setVisible(on),
     setShowNextMeeting: (on) => menuBar?.setShowNextMeeting(on),
     hideWhenSharingChanged: on => { shareGuard.setting(on); shareMicChanged(); menuBar?.refresh() },
-    // A Dock tile that comes back shows the bundle icon until the picked one is drawn again.
-    setDockVisible: (on) => { setDockVisible(on, win); if (on) updateAppIcon(true) },
+    setDockVisible: (on) => { setDockVisible(on, win) },
     loginOn: (saved) => (isFake() ? !!saved : loginItemOn(saved)),
     macName,
     // never mid-meeting: quitting would end the recording
@@ -1391,18 +1383,25 @@ app.whenReady().then(() => {
   // Settings → Models → AI model
   const notesAi = createNotesAiSettings({
     file: settingsFile, seal: sealSecret, open: openSecret, router: model, provider: notesProvider, setup,
+    localModelId: () => loadSettings(settingsFile).localNotesModel,
+    selectLocalModel: (id) => setup.selectLocalModel(id),
     detect: () => detectNotesAi({ cli: findNotesCli, servers: notesServers }),
-    afterCurrentJob: job => queue.enqueue(async () => { await localModel.unload(); await job() }, 'enhance'),
+    afterCurrentJob: job => model.ready() && !(smallMac && activeMeeting())
+      ? queue.enqueue(async () => { await localModel.unload(); await job() }, 'enhance')
+      : (async () => { await localModel.unload(); await job() })(),
     changed: () => { queue.modelArrived(); conversations.refresh() },
   })
   ipcMain.handle('notes-ai:state', () => notesAi.state())
   ipcMain.handle('notes-ai:models', (_e, url: unknown, key: unknown) => notesAi.models(text(url, 2000) ?? '', text(key, 4000)))
   ipcMain.handle('notes-ai:use', (event, input: unknown) => {
     const ai = notesAiInput(input)
-    if (event.sender !== win?.webContents || !ai) throw new Error('Invalid choice')
+    if (event.sender !== win?.webContents || event.senderFrame !== event.sender.mainFrame || !ai) throw new Error('Invalid choice')
     return notesAi.use(ai)
   })
-  ipcMain.handle('notes-ai:delete-local', () => notesAi.deleteLocal())
+  ipcMain.handle('notes-ai:delete-local', (event) => {
+    if (event.sender !== win?.webContents || event.senderFrame !== event.sender.mainFrame) throw new Error('Invalid choice')
+    return notesAi.deleteLocal()
+  })
   // a terminal running Claude Code or Codex, to sign in; the command to run by hand when there is no terminal to open.
   // Test mode never opens one
   ipcMain.handle('notes-ai:sign-in', (_e, kind: unknown) => {

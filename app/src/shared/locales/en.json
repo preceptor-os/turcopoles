@@ -301,7 +301,6 @@
   "What's new": "What's new",
   "New": "New",
   "Star us on GitHub": "Star us on GitHub",
-  "Join Discord": "Join Discord",
   "Send feedback": "Send feedback",
   "Help and settings": "Help and settings",
   "Turcopoles menu": "Turcopoles menu",
@@ -343,9 +342,6 @@
   "You can transcribe this call when you are ready.": "You can transcribe this call when you are ready.",
   "You can generate a summary when you are ready.": "You can generate a summary when you are ready.",
   "Battery, live transcript": "Battery, live transcript",
-  "Turcopoles needs Local Network access": "Turcopoles needs Local Network access",
-  "Allow Turcopoles in Local Network settings. If it isn’t listed, restart Turcopoles.": "Allow Turcopoles in Local Network settings. If it isn’t listed, restart Turcopoles.",
-  "Open Privacy & Security settings": "Open Privacy & Security settings",
   "Helps you search across meetings.": "Helps you search across meetings.",
   "Files left by older or unfinished downloads.": "Files left by older or unfinished downloads.",
   "Unfinished downloads": "Unfinished downloads",
@@ -392,7 +388,7 @@
     "other": "Searched by meaning and found {count} meetings."
   },
   "Read part of the transcript of {title}.": "Read part of the transcript of {title}.",
-  "Renaming meeting\u2026": "Renaming meeting…",
+  "Renaming meeting…": "Renaming meeting…",
   "Renamed meeting.": "Renamed meeting.",
   "Rename undone.": "Rename undone.",
   "Read {title}": "Read {title}",
@@ -638,7 +634,6 @@
   "Couldn't restore this meeting.": "Couldn't restore this meeting.",
   "Turcopoles couldn't restart.": "Turcopoles couldn't restart.",
   "Turcopoles couldn't update the calendar link.": "Turcopoles couldn't update the calendar link.",
-  "Turcopoles couldn't start pairing.": "Turcopoles couldn't start pairing.",
   "Couldn't update your calendars.": "Couldn't update your calendars.",
   "Couldn't check access.": "Couldn't check access.",
   "Mic is still off.": "Mic is still off.",
@@ -754,5 +749,7 @@
   "In {settings}, set the Globe key to “Do Nothing”.": "In {settings}, set the Globe key to “Do Nothing”.",
   "Keyboard settings": "Keyboard settings",
   "Turn on Turcopoles": "Turn on Turcopoles",
-  "If it’s missing, drag the icon into the list.": "If it’s missing, drag the icon into the list."
+  "If it’s missing, drag the icon into the list.": "If it’s missing, drag the icon into the list.",
+  "Local model": "Local model",
+  "Automatic (recommended for this hardware)": "Automatic (recommended for this hardware)"
 }

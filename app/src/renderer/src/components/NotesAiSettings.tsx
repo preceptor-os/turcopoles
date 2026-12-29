@@ -80,7 +80,12 @@ export function NotesAiSettings() {
     const k = kind as NotesAiKind
     setSaid(undefined); setKey('')
     // what switching back downloads may have changed since (a model downloaded from the list below)
-    if (k === 'local') void window.turcopoles.notesAi.state().then(setState)
+    if (k === 'local') {
+      void window.turcopoles.notesAi.state().then(setState)
+      if (current?.kind === 'local') { setDraft(current); return }
+      setDraft({ kind: 'local', ...(state?.local.selectedModel ? { model: state.local.selectedModel } : {}) })
+      return
+    }
     if (k === current?.kind) { setDraft(current); return }
     const models = k === 'ollama' || k === 'lmstudio' ? state?.models[k] ?? [] : []
     setDraft({ kind: k, ...(models[0] ? { model: models[0] } : {}) })
@@ -113,7 +118,10 @@ export function NotesAiSettings() {
   const problem = !changed && !said && (state?.problem ?? (current?.kind === 'local' ? setup?.notesError : undefined))
   const downloading = !changed && current?.kind === 'local' && setup?.notesDownloading ? setup.notesFraction ?? 0 : undefined
   const field = (name: string) => `${id}-${name}`
-  const switchLabel = !tidy ? '' : tidy.kind === 'local' ? (state?.local.kept ? t('Switch to local model') : t('Download and switch'))
+  const localCatalog = state?.local.catalogModels
+  const chosenLocal = tidy?.kind === 'local' && tidy.model ? localCatalog?.find(m => m.id === tidy.model) : undefined
+  const localInstalled = chosenLocal ? chosenLocal.installed : !!state?.local.kept
+  const switchLabel = !tidy ? '' : tidy.kind === 'local' ? (localInstalled ? t('Switch to local model') : t('Download and switch'))
     : tidy.kind === 'server' ? t('Switch to this server') : t('Switch to {name}', { name: name! })
   return <section aria-label={t('AI model')} data-testid="settings-notes-ai">
     <LoadingContent pending={!state} skeleton={<div className="settings-group"><div className="settings-row"><div className="settings-row-copy"><p className="settings-label">{t('AI model')}</p><p className="settings-description">{t('Choose which AI model writes your meeting summaries and answers your questions.')}</p></div></div></div>}>
@@ -129,6 +137,14 @@ export function NotesAiSettings() {
             {about(pick.kind)}{pick.kind === 'server' && <SettingsInfo>{t('To use Anthropic or OpenAI with an API key, choose this and enter their API address and your key.')}</SettingsInfo>}
           </p>
         </div>
+        {pick.kind === 'local' && !!localCatalog?.length && <div className="settings-row">
+          <div className="settings-row-copy">
+            <SettingsLabel htmlFor={field('local-model')}>{t('Local model')}</SettingsLabel>
+          </div>
+          <SettingsSelect id={field('local-model')} data-testid="notes-ai-local-model" disabled={busy} value={pick.model ?? ''}
+            onValueChange={m => { setSaid(undefined); setDraft({ kind: 'local', ...(m ? { model: m } : {}) }) }}
+            items={[{ value: '', label: t('Automatic (recommended for this hardware)') }, ...localCatalog.map(m => ({ value: m.id, label: `${m.name} · ${modelSize(m.bytes)}${m.installed ? ' ✓' : ''}` }))]} />
+        </div>}
         {(pick.kind === 'ollama' || pick.kind === 'lmstudio') && <div className="settings-row">
           <div className="settings-row-copy">
             <SettingsLabel htmlFor={field('model')}>{t('Model')}</SettingsLabel>

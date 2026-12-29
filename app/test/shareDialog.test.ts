@@ -41,7 +41,7 @@ const words = (node: ReactNode): string => Array.isArray(node) ? node.map(words)
 const urlTooltip = (tree: ReactNode) => elements(elements(tree).find(el => el.type === Tooltip.Root && find(el, 'share-url'))).find(el => el.type === Tooltip.Popup)!
 const settle = async () => { for (let i = 0; i < 12; i++) await Promise.resolve() }
 const view = (live = false): ShareView => ({ meetingId: 'note', title: 'Planning', summary: 'Next steps', startedAt: 0, available: true,
-  ...(live ? { url: 'https://turcopoles.so/s/fictional#key', share: { id: 'fictional', meetingId: 'note', title: 'Planning', startedAt: 0, createdAt: 0, expiresAt: 2_000_000_000_000, status: 'live', transcript: false, meetingDeleted: false } } : {}),
+  ...(live ? { url: 'https://share.turcopoles.invalid/s/fictional#key', share: { id: 'fictional', meetingId: 'note', title: 'Planning', startedAt: 0, createdAt: 0, expiresAt: 2_000_000_000_000, status: 'live', transcript: false, meetingDeleted: false } } : {}),
 })
 async function dialog(value = view(true)) {
   let note: NoteView = { meetingId: 'note', mine: '', enhanced: 'Next steps', edited: false, status: 'done', draft: '', peopleChanged: false }
@@ -60,23 +60,16 @@ async function dialog(value = view(true)) {
   }, cleanup: () => cleanup?.() }
 }
 
-it('inherits the app paper and purple mark in both themes, with matching video posters and reduced-motion art', () => {
+it('inherits the app paper and crimson mark in both themes, with sovereign radial-gradient sky', () => {
   const css = readFileSync(new URL('../src/renderer/src/sharing.css', import.meta.url), 'utf8')
   expect(css).not.toMatch(/\.share-stack\s*\{[^}]*--(?:float|ink|heading|written|muted|line):/)
   expect(css).toMatch(/\.share-turcopoles-mark\s*\{[^}]*color:var\(--accent\)/)
   for (const reduced of [false, true]) {
     vi.stubGlobal('window', { matchMedia: () => ({ matches: reduced }) })
     const tree = renderer(() => SharePreview({ title: 'Planning', startedAt: 0, summary: 'Next steps', transcript: false, working: false }))()
-    const media = elements(tree).filter(el => ['video', 'source', 'img'].includes(el.type as string))
-    if (reduced) {
-      expect(media[0].props).toMatchObject({ media: '(prefers-color-scheme: dark)', srcSet: expect.stringContaining('dark.webp') })
-      expect(media[1].props.src).toContain('light.webp')
-    } else {
-      expect(media.map(el => [el.props.className, el.props.src, el.props.poster])).toEqual([
-        ['share-sky share-sky-light', expect.stringContaining('light.webm'), expect.stringContaining('light.webp')],
-        ['share-sky share-sky-dark', expect.stringContaining('dark.webm'), expect.stringContaining('dark.webp')],
-      ])
-    }
+    expect(elements(tree).filter(el => ['video', 'source', 'img'].includes(el.type as string))).toEqual([])
+    const sky = elements(tree).find(el => el.type === 'div' && el.props.className === 'share-sky')
+    expect(sky?.props.style?.background).toContain('rgba(200, 29, 42')
   }
 })
 
@@ -139,7 +132,7 @@ it.each([false, true])('uses the browser link for Learn more (live: %s)', async 
   try {
     const link = elements(c.draw()).find(el => el.props.children === 'Learn more')!
     expect(link.type).toBe('a')
-    expect(link.props).toMatchObject({ href: 'https://turcopoles.so/sharing', target: '_blank', rel: 'noopener noreferrer' })
+    expect(link.props).toMatchObject({ href: 'https://github.com/preceptor-os/turcopoles/blob/main/SOBERANO.md', target: '_blank', rel: 'noopener noreferrer' })
   } finally { c.cleanup() }
 })
 
@@ -152,11 +145,11 @@ it('keeps the short URL on focus and copying, with two-second feedback only on t
       expect(link.type).toBe(Tooltip.Trigger) // Native button supplies focus, Enter and Space.
       expect(link.props.render).toBeUndefined()
       expect(link.props.onFocus).toBeUndefined()
-      expect(words(link)).toBe('turcopoles.so/s/fictio…')
+      expect(words(link)).toBe('share.turcopoles.invalid/s/fictio…')
       find(tree, source === 'link' ? 'share-url' : 'share-action').props.onClick()
       await settle()
       const copied = c.draw()
-      expect(words(find(copied, 'share-url'))).toBe('turcopoles.so/s/fictio…')
+      expect(words(find(copied, 'share-url'))).toBe('share.turcopoles.invalid/s/fictio…')
       expect(urlTooltip(copied).props.children).toBe(source === 'link' ? 'Copied' : 'Click to copy')
       expect(words(find(copied, 'share-action'))).toBe(source === 'button' ? 'Copied' : 'Copy link')
       expect(elements(copied).some(el => el.props.role === 'status' && el.props.children === 'Copied')).toBe(true)
@@ -272,8 +265,8 @@ it('shows linked terms for every new or repeated creation, and the Link info too
     const value = state === 'new' ? view(false) : { ...view(true), share: { ...view(true).share!, status: state } }
     const c = await dialog(value)
     try {
-      const tree = c.draw(), links = elements(tree).filter(el => el.type === 'a' && el.props.href !== 'https://turcopoles.so/sharing')
-      expect(links.map(link => link.props.href)).toEqual(state === 'live' ? [] : ['https://turcopoles.so/terms', 'https://turcopoles.so/privacy'])
+      const tree = c.draw(), links = elements(tree).filter(el => el.type === 'a' && el.props.children !== 'Learn more')
+      expect(links.map(link => link.props.href)).toEqual(state === 'live' ? [] : ['https://github.com/preceptor-os/turcopoles/blob/main/LICENSE', 'https://github.com/preceptor-os/turcopoles/blob/main/SOBERANO.md'])
       for (const link of links) expect(link.props).toMatchObject({ target: '_blank', rel: 'noopener noreferrer' })
       expect(!!find(tree, 'share-link-info')).toBe(state === 'live')
       expect(find(tree, 'share-action').props.disabled).toBe(false)

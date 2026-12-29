@@ -47,11 +47,11 @@ it('identifies both sources and gives the first allowed speaker the only turn', 
   }
 })
 
-it('shows Nina and You without call controls on Welcome and keeps the controls in the speaker example', () => {
+it('shows Preceptor and You without call controls on Welcome and keeps the controls in the speaker example', () => {
   vi.stubGlobal('window', { matchMedia: () => ({ matches: false }) })
   const welcome = renderToStaticMarkup(createElement(WelcomeArt))
   const speakers = renderToStaticMarkup(createElement(SpeakerNamesArt))
-  expect(welcome).toContain('>Nina<')
+  expect(welcome).toContain('>Preceptor<')
   expect(welcome).toContain('>You<')
   for (const icon of ['Mic', 'Video', 'PhoneOff']) {
     expect(welcome).not.toContain(`data-icon="${icon}"`)

@@ -1,11 +1,10 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactElement } from 'react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { Prompt, PromptCard } from '../src/renderer/src/windows/Prompt'
-import { applyAppIcon } from '../src/renderer/src/appIcon'
 import type { PromptAction, PromptView } from '../src/shared/types'
 
 vi.mock('react', async original => ({ ...await original<typeof import('react')>(), useEffect: vi.fn(), useRef: vi.fn(), useState: vi.fn(), useSyncExternalStore: vi.fn() }))
-afterEach(() => { vi.resetAllMocks(); vi.useRealTimers(); vi.unstubAllGlobals(); applyAppIcon('dynamic') })
+afterEach(() => { vi.resetAllMocks(); vi.useRealTimers(); vi.unstubAllGlobals() })
 
 // The component's actual hooks and handlers, with a deterministic clock and no browser or native window.
 function hooks() {
@@ -100,10 +99,9 @@ it.each([['Zoom', 'Zoom call'], [null, 'Meeting']] as const)('keeps the %s fallb
   h.unmount()
 })
 
-it.each([['ribbon', true], ['sprout', true], ['dynamic', undefined], ['tiers', undefined]] as const)('with the %s icon picked, the card is marked plain: %s', (icon, plain) => {
+it('always renders the sovereign Beaucéant card without plain-icon overrides', () => {
   const h = hooks()
-  applyAppIcon(icon)
-  expect(h.render(() => PromptCard({ view: reminder, onAction: vi.fn() })).props['data-plain']).toBe(plain)
+  expect(h.render(() => PromptCard({ view: reminder, onAction: vi.fn() })).props['data-plain']).toBeUndefined()
   h.unmount()
 })
 
